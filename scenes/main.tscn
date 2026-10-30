@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/pitch.gd" id="2_pitch"]
 [ext_resource type="Script" path="res://scripts/ball.gd" id="3_ball"]
-[ext_resource type="Script" path="res://scripts/player.gd" id="4_player"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="4_player_scene"]
 [ext_resource type="Script" path="res://scripts/follow_camera.gd" id="5_camera"]
 [ext_resource type="Script" path="res://scripts/goal_detector.gd" id="6_goal"]
 
@@ -14,8 +14,8 @@ size = Vector3(1.8, 2.4, 7.1)
 script = ExtResource("1_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 20, 0)
-shadow_enabled = true
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 22, 0)
+shadow_enabled = false
 
 [node name="Pitch" type="StaticBody3D" parent="."]
 script = ExtResource("2_pitch")
@@ -24,15 +24,15 @@ script = ExtResource("2_pitch")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 script = ExtResource("3_ball")
 
-[node name="Player" type="CharacterBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.1, 0)
-script = ExtResource("4_player")
+[node name="Player" parent="." instance=ExtResource("4_player_scene")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.05, 0)
 
 [node name="FollowCamera" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, -2, 12, 14)
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573576, 0, -0.573576, 0.819152, -2, 14.5, 19.5)
 current = true
 script = ExtResource("5_camera")
 target_path = NodePath("../Player")
+ball_path = NodePath("../Ball")
 
 [node name="GoalLeftDetector" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.0, 1.22, 0)
@@ -56,7 +56,7 @@ shape = SubResource("BoxShape3D_goal")
 
 [node name="ScoreLabel" type="Label" parent="HUD"]
 offset_left = 20.0
-offset_top = 16.0
-offset_right = 900.0
-offset_bottom = 56.0
-text = "OpenFootball3D v0.1 | HOME 0 : 0 AWAY"
+offset_top = 14.0
+offset_right = 1240.0
+offset_bottom = 44.0
+text = "OpenFootball3D v1.0 | HOME 0 : 0 AWAY"

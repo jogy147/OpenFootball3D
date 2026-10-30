@@ -7,6 +7,8 @@ class_name Ball
 @export var friction_value: float = 0.45
 
 var spawn_position: Vector3 = Vector3(0.0, 0.5, 0.0)
+var last_touch_team: String = "Home"
+var last_touch_player: Node3D = null
 
 
 func _ready() -> void:
@@ -35,6 +37,8 @@ func _ready() -> void:
 		var sphere_mesh := SphereMesh.new()
 		sphere_mesh.radius = radius
 		sphere_mesh.height = radius * 2.0
+		sphere_mesh.radial_segments = 16
+		sphere_mesh.rings = 8
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.96, 0.96, 0.96)
 		mat.roughness = 0.35
