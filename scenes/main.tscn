@@ -1,0 +1,62 @@
+[gd_scene load_steps=8 format=3 uid="uid://c8openfootball01"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/pitch.gd" id="2_pitch"]
+[ext_resource type="Script" path="res://scripts/ball.gd" id="3_ball"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="4_player"]
+[ext_resource type="Script" path="res://scripts/follow_camera.gd" id="5_camera"]
+[ext_resource type="Script" path="res://scripts/goal_detector.gd" id="6_goal"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_goal"]
+size = Vector3(1.8, 2.4, 7.1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 20, 0)
+shadow_enabled = true
+
+[node name="Pitch" type="StaticBody3D" parent="."]
+script = ExtResource("2_pitch")
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+script = ExtResource("3_ball")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.1, 0)
+script = ExtResource("4_player")
+
+[node name="FollowCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, -2, 12, 14)
+current = true
+script = ExtResource("5_camera")
+target_path = NodePath("../Player")
+
+[node name="GoalLeftDetector" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.0, 1.22, 0)
+script = ExtResource("6_goal")
+defending_team = "Home"
+scoring_team = "Away"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GoalLeftDetector"]
+shape = SubResource("BoxShape3D_goal")
+
+[node name="GoalRightDetector" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.0, 1.22, 0)
+script = ExtResource("6_goal")
+defending_team = "Away"
+scoring_team = "Home"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GoalRightDetector"]
+shape = SubResource("BoxShape3D_goal")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="ScoreLabel" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 900.0
+offset_bottom = 56.0
+text = "OpenFootball3D v0.1 | HOME 0 : 0 AWAY"
