@@ -1,6 +1,10 @@
-# OpenFootball3D (Version 1.0 – inkl. v0.2 bis v1.0 Roadmap)
+# OpenFootball3D (Version 1.1)
 
-Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4 (GDScript)** – komplett ohne kostenpflichtige Dienste oder urheberrechtlich geschützte Fremd-Assets und speziell für ältere/integrierte Intel-Grafikchips unter Linux (Kubuntu) optimiert.
+Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4 (GDScript)** – 100 % frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und für ältere/integrierte Intel-Grafikchips unter Linux (Kubuntu) optimiert.
+
+Detaillierte Entwicklungs- und Testberichte befinden sich in:
+- [PROGRESS.md](file:///workspaces/OpenFootball3D/PROGRESS.md) – Fehleranalyse, durchgeführte Reparaturen in v1.1 und Testergebnisse.
+- [ROADMAP.md](file:///workspaces/OpenFootball3D/ROADMAP.md) – Abgeschlossene Meilensteine (v0.1–v1.1) und Ausblick auf v1.2+.
 
 ---
 
@@ -8,79 +12,49 @@ Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4 (GDS
 
 ```text
 /workspaces/OpenFootball3D/
-├── project.godot                # Godot 4 Projektkonfiguration (v1.0.0, GL Compatibility, Intel-GPU optimiert)
-├── icon.svg                     # Freies Projekt-Icon (SVG)
+├── project.godot                # Godot 4 Projektkonfiguration (v1.1.0, GL Compatibility, Intel-GPU optimiert)
+├── PROGRESS.md                  # Verifizierter Stand, Ursachenanalyse & Testbericht v1.1
+├── ROADMAP.md                   # Meilenstein-Planung (v0.1 bis v1.4)
+├── README.md                    # Bedienungs- & Projektübersicht
 ├── scenes/
-│   ├── main.tscn                # Hauptszene (Stadion, 22 Spieler, Ball, TV-Kamera, Torsensoren, HUD & Karrieremenü)
+│   ├── main.tscn                # Hauptszene (Stadion, 22 Spieler, Ball, TV-Kamera, Torsensoren, HUD & Menüs)
 │   └── player.tscn              # Wiederverwendbare 3D-Spielerszene (CharacterBody3D + HumanoidVisual)
 ├── scripts/
-│   ├── main.gd                  # GameManager (11v11 Match-Loop, Halbzeit/Spielende, Regeln, Spielerwechsel, HUD)
-│   ├── humanoid_visual.gd       # Prozedurale humanoide 3D-Figur (Kopf, Torso, Arme, Beine, Trikot, Hose, Stutzen, Schuhe & Animationen)
-│   ├── player.gd                # Spieler-Steuerung & Positions-KI (GK, DEF, MID, ST), Attribute, Ausdauer, Pass/Schuss/Zweikampf
-│   ├── player_data.gd           # Spielerattribute (Tempo, Ausdauer, Schusskraft, Passgenauigkeit, Ballkontrolle), Marktwert & Training
-│   ├── team_data.gd             # Mannschaftsdatenstruktur (11er-Kader, 4-3-3 Taktikpositionen, Trikotfarben, Tabellenstatistik)
-│   ├── career_manager.gd        # Karrieremodus (6 Vereine, Spielplan, Liga-Tabelle, Transfers, Verträge, Training & JSON-Save)
-│   ├── career_menu_ui.gd        # In-Game-Karriere- & Liga-Menü ([ESC] / [M])
-│   ├── pitch.gd                 # 3D-Spielfeld (60x40 m), Rasenstreifen, Strafräume, 2 Tore & Hintergrundtribünen
-│   ├── ball.gd                  # RigidBody3D-Fußball mit Ballphysik & Ballbesitz-Tracking
-│   ├── follow_camera.gd         # Klassische Fußball-TV-Kamera (kombinierter Spieler-/Ball-Fokus mit sanftem Schwenk)
-│   └── goal_detector.gd         # Area3D-basierte Torerkennung für Heim- und Auswärtstor
+│   ├── main.gd                  # GameManager & MatchState-Maschine (PLAYING, THROW_IN, CORNER, GOAL_KICK, KICK_OFF, HALF_TIME, FULL_TIME)
+│   ├── humanoid_visual.gd       # 3D-Figur (Kopf, Torso, Arme, Kniegelenk-Beine, Trikotnummern vorn/hinten, Auswahlring & Overhead-Name)
+│   ├── player.gd                # Steuerung, Positions-KI, strikte Spielfeldbegrenzung & kontrollierte Sprungphysik
+│   ├── player_data.gd           # Spielerattribute, Marktwert, Gehalt, Vertrag & Training
+│   ├── team_data.gd             # 15er-Kader (11 Startelf + 4 Bank), Formationen (4-3-3, 4-4-2, 3-5-2), Trikots & Statistik
+│   ├── career_manager.gd        # Karrieremodus (Liga, Spielplan, Transfers Kaufen/Verkaufen, Aufstellung, Save/Load JSON)
+│   ├── career_menu_ui.gd        # Hauptmenü, Karriere-Zentrale & Intel-GPU-Grafikeinstellungen ([ESC] / [M])
+│   ├── pitch.gd                 # 3D-Spielfeld (60x40 m), Rasenstreifen, Mittelkreis, Strafräume, sichtbare Tornetze & Tribünen
+│   ├── ball.gd                  # RigidBody3D-Fußball (Layer 2) mit Ballphysik & Ballbesitz-Tracking
+│   ├── follow_camera.gd         # Dynamische TV-Broadcast-Kamera mit Zoom-Stufen
+│   └── goal_detector.gd         # Area3D-basierte Torerkennung (Layer-Maske 1 & 2)
 └── tests/
-    └── verify_v01.gd            # Automatisierte Headless-Testsuite für alle Features von v0.2 bis v1.0
+    └── verify_v01.gd            # Automatisierte Headless-Regressions- & Karrieretestsuite (7 Testblöcke)
 ```
 
 ---
 
-## Implementierte Features (v0.2 bis v1.0 Gesamtpaket)
-
-1. **Humanoide 3D-Spieler & Ausrüstung (`scripts/humanoid_visual.gd`, `scenes/player.tscn`)**
-   - Ersetzt die alte Kapsel durch eine gegliederte 3D-Figur mit Kopf, Haarschopf, Oberkörper, beweglichen Armen und Beinen.
-   - Vollständige Fußballausrüstung: **Trikot** (inkl. Kragen und Rückennummer per `Label3D`), **Hose**, **Stutzen** und **Fußballschuhe** sowie ein gelber Auswahlring unter dem aktiv gesteuerten Spieler.
-   - **Prozedurale 3D-Animationen**: Stand-Animation (`IDLE` mit leichter Atembewegung), geschwindigkeitsabhängige Laufanimation (`RUN` mit gegenläufigem Arm-/Beinschwung), Pass-Animation (`PASS`) und Schuss-Animation (`SHOOT`).
-2. **Spielerattribute & Mannschaftsdaten (`scripts/player_data.gd`, `scripts/team_data.gd`)**
-   - Jeder Spieler besitzt individuelle Attribute (Skala 30–99): **Geschwindigkeit (`speed`)**, **Ausdauer (`stamina`)**, **Schusskraft (`shot_power`)**, **Passgenauigkeit (`pass_accuracy`)** und **Ballkontrolle (`ball_control`)**.
-   - Die Attribute wirken sich direkt auf Lauf-/Sprinttempo, Ausdauerverbrauch, Passschärfe, Schusshärte und enge Ballführung aus.
-   - Zwei klar unterscheidbare Standard-Trikotsets (z. B. **FC Berlin Blau** in Blau/Weiß gegen **SC München Rot** in Rot/Anthrazit sowie abgesetzte Torwart-Trikots).
-3. **11 gegen 11 (22 Spieler), KI, Spielerwechsel & Torhüter (`scripts/player.gd`, `scripts/main.gd`)**
-   - Beide Mannschaften laufen mit je **11 Spielern** in einer taktischen **4-3-3 Formation** (`GK`, `DEF`, `MID`, `ST`) auf.
-   - **Positions-KI**: Torhüter bewegen sich auf der Torlinie mit dem Ball mit und klären Bälle im Strafraum; der ballnächste Feldspieler attackiert den Ballträger, während Mitspieler ihre Formation dynamisch verschieben, auf freie Mitspieler passen oder in Tornähe abschließen.
-   - **Spielerwechsel (`Q` oder `Tab`)**: Wechselt jederzeit auf den dem Ball am nächsten stehenden eigenen Feldspieler.
-4. **Spielregeln, Halbzeit & Spielende (`scripts/main.gd`)**
-   - **Match-Uhr**: Simuliert 90 Spielminuten (1. Halbzeit `00:00–45:00`, Seiten-/Anstoß-Reset zur **Halbzeit**, 2. Halbzeit `45:00–90:00` bis zum **Abpfiff**).
-   - **Regelwerk**: Automatische Erkennung von **Toren**, **Einwurf** (Seitenaus), **Eckball** und **Abstoß** (Toraus je nach letzter Ballberührung `last_touch_team`).
-5. **Stadionumgebung & Klassische TV-Kamera (`scripts/pitch.gd`, `scripts/follow_camera.gd`)**
-   - Spielfeld mit gemähten Rasenstreifen, Mittellinie, Strafräumen, Seitennetzen an den Toren, Werbebande sowie mehrstufiger **Haupttribüne (mit Dach)** im Hintergrund und Hintertortribünen.
-   - **TV-Broadcast-Kamera**: Kombiniert die Position des aktiven Spielers und des Balls (`ball_weight = 0.62`) mit weichem Schwenk und Winkelbegrenzung, sodass Spielfeld und Nordtribüne wie bei einer TV-Übertragung im Bild bleiben.
-6. **Karrieremodus mit Liga, Tabelle, Training, Verträgen & Transfers (`scripts/career_manager.gd`, `scripts/career_menu_ui.gd`)**
-   - Über **`ESC`** oder **`M`** lässt sich jederzeit die Karriere-Zentrale öffnen:
-     - **Liga & Spielplan**: 6 Vereine im Doppelrunden-Modus (10 Spieltage) mit vollständiger Tabelle (Spiele, Siege, Unentschieden, Niederlagen, Tore, Differenz, Punkte) und Vereinsauswahl.
-     - **Training & Spielerentwicklung**: Gezieltes Attribut-Training (`Tempo`, `Schuss`, `Team-Drill`) steigert die Spielerwerte und den Gesamt-OVR.
-     - **Verträge & Transfermarkt**: Spieler auf dem Transfermarkt kaufen (gegen Vereinsbudget) oder auslaufende Verträge verlängern.
-7. **Optimierung für ältere Intel-Grafikchips**
-   - `gl_compatibility`-Renderer (OpenGL ES 3 / OpenGL 3.3), deaktivierte Echtzeit-Schatten (`shadow_enabled = false`), `msaa_3d = 0` und ressourcenschonende Low-Poly-Geometrie mit geteilten Standardmaterialien für flüssige Bildraten auf integrierten Intel-HD/UHD-GPUs.
-
----
-
-## Steuerung auf dem Kubuntu-Laptop
+## Steuerung im Spiel
 
 | Taste | Aktion |
 | :--- | :--- |
-| **`W`, `A`, `S`, `D`** oder **Pfeiltasten** | Spieler bewegen |
+| **`W`, `A`, `S`, `D`** oder **Pfeiltasten** | Aktiven Spieler bewegen |
 | **`Shift`** | Sprinten (verbraucht Ausdauer) |
 | **`J`** oder **`Leertaste`** | Flachpass (mit Zielhilfe zum freien Mitspieler) |
 | **`K`** oder **`Enter`** | Torschuss |
 | **`L`** | Zweikampf / Balleroberung (Tackle) |
-| **`Q`** oder **`Tab`** | Spielerwechsel zum ballnächsten Mitspieler |
-| **`ESC`** oder **`M`** | Karrieremodus- & Liga-Menü öffnen / schließen |
+| **`C`** | Kontrollierter Sprung / Kopfball-Sprung (mit Doppelsprung-Sperre) |
+| **`Tab`** | Spielerwechsel zum **ballnächsten** geeigneten Feldspieler |
+| **`Q`** | Spielerwechsel zum **nächsten geeigneten** Mitspieler (Rotation) |
+| **`ESC`** oder **`M`** | Hauptmenü / Karrieremodus / Einstellungen öffnen & schließen |
 
 ---
 
-## Qualitätskontrolle: Was auf dem Kubuntu-Laptop noch grafisch getestet werden sollte
+## Automatisierte Headless-Prüfung ausführen
 
-Alle Szenen, 22 Spieler-Instanzen, Animationen, Physik-Kollisionen, Tor-/Regelerkennungen und der Karrieremodus wurden im GitHub Codespace automatisiert im Headless-Modus getestet (`~/.local/bin/godot4 --headless --path /workspaces/OpenFootball3D -s res://tests/verify_v01.gd`).
-
-Da der Cloud-Codespace kein physisches Display besitzt, sollten auf deinem **Kubuntu-Laptop mit Godot 4.7.2** folgende visuelle Punkte kurz geprüft werden:
-1. **Kamerawinkel & Übersicht**: Prüfen, ob die TV-Kamera (`offset = Vector3(0, 14.5, 19.5)`) auf deiner Bildschirmauflösung angenehm weit herauszoomt und die Nordtribüne im Hintergrund gut sichtbar ist.
-2. **Lesbarkeit der Rückennummern (`Label3D`)**: Prüfen, ob Schriftgröße und Kontrast der Trikotnummern aus der TV-Perspektive gut erkennbar sind.
-3. **Karrieremenü-Layout (`ESC`)**: Prüfen, ob das 3-Spalten-Layout (Tabelle, Kader/Training, Transfermarkt) bei Fenstergrößenänderung sauber skaliert.
-4. **Performance auf dem Intel-Grafikchip**: Prüfen, ob die 22 gleichzeitig animierten 3D-Spieler konstant mit 60 FPS laufen.
+```bash
+~/.local/bin/godot4 --headless --path /workspaces/OpenFootball3D -s res://tests/verify_v01.gd
+```

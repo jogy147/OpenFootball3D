@@ -8,6 +8,9 @@ signal goal_scored(team_id: String, goal_name: String)
 
 
 func _ready() -> void:
+	collision_layer = 0
+	# Monitor Layer 1 and Layer 2 (Ball is on Layer 2)
+	collision_mask = 3
 	body_entered.connect(_on_body_entered)
 
 

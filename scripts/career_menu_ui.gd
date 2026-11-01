@@ -3,16 +3,38 @@ class_name CareerMenuUI
 
 signal start_match_requested()
 signal quick_sim_match_requested()
+signal friendly_match_requested(home_idx: int, away_idx: int)
+signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
+
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS }
 
 var career: CareerManager = null
-var selected_squad_index: int = 9 # Default striker #9
+var current_tab: ScreenTab = ScreenTab.MAIN_MENU
+var selected_squad_index: int = 9
+var swap_source_index: int = -1
 
+# Graphics Settings State (Optimized by default for Intel HD/UHD GPUs)
+var gfx_preset: String = "Intel_Optimized"
+var gfx_show_stadium: bool = true
+var gfx_shadows: bool = false
+var gfx_cam_zoom: float = 1.0
+
+# UI Containers
+var main_menu_panel: Control
+var career_hub_panel: Control
+var settings_panel: Control
+
+# Career Hub Widgets
 var header_label: Label
 var status_label: Label
 var standings_text: RichTextLabel
 var squad_list: ItemList
 var market_list: ItemList
 var club_selector: OptionButton
+var formation_selector: OptionButton
+var btn_continue_career: Button
+var friendly_home_selector: OptionButton
+var friendly_away_selector: OptionButton
 
 
 func setup(p_career: CareerManager) -> void:
@@ -25,8 +47,20 @@ func setup(p_career: CareerManager) -> void:
 
 func _ready() -> void:
 	_build_ui()
+	show_tab(ScreenTab.MAIN_MENU)
 	if career != null:
 		_refresh_ui()
+
+
+func show_tab(tab: ScreenTab) -> void:
+	current_tab = tab
+	if main_menu_panel != null:
+		main_menu_panel.visible = (tab == ScreenTab.MAIN_MENU)
+	if career_hub_panel != null:
+		career_hub_panel.visible = (tab == ScreenTab.CAREER_HUB)
+	if settings_panel != null:
+		settings_panel.visible = (tab == ScreenTab.SETTINGS)
+	_refresh_ui()
 
 
 func _build_ui() -> void:
@@ -34,31 +68,224 @@ func _build_ui() -> void:
 
 	var bg := ColorRect.new()
 	bg.name = "Background"
-	bg.color = Color(0.06, 0.09, 0.14, 0.94)
+	bg.color = Color(0.05, 0.08, 0.13, 0.95)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
+	_build_main_menu_panel()
+	_build_career_hub_panel()
+	_build_settings_panel()
+
+
+func _build_main_menu_panel() -> void:
+	main_menu_panel = CenterContainer.new()
+	main_menu_panel.name = "MainMenuPanel"
+	main_menu_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(main_menu_panel)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(560, 500)
+	main_menu_panel.add_child(card)
+
 	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 32)
+	margin.add_theme_constant_override("margin_right", 32)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 28)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "OPENFOOTBALL 3D – VERSION 1.1"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	vbox.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "3D-Fußballsimulation & Karrieremodus (Intel-GPU Optimiert)"
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.modulate = Color(0.75, 0.88, 1.0)
+	vbox.add_child(subtitle)
+
+	# Quick Club Selector for Friendly Match
+	var friendly_box := HBoxContainer.new()
+	friendly_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	friendly_box.add_theme_constant_override("separation", 10)
+	vbox.add_child(friendly_box)
+
+	friendly_home_selector = OptionButton.new()
+	friendly_home_selector.custom_minimum_size = Vector2(180, 34)
+	friendly_box.add_child(friendly_home_selector)
+
+	var vs_lbl := Label.new()
+	vs_lbl.text = "vs."
+	friendly_box.add_child(vs_lbl)
+
+	friendly_away_selector = OptionButton.new()
+	friendly_away_selector.custom_minimum_size = Vector2(180, 34)
+	friendly_box.add_child(friendly_away_selector)
+
+	# 1. Freundschaftsspiel
+	var btn_friendly := Button.new()
+	btn_friendly.name = "BtnFriendlyMatch"
+	btn_friendly.text = "1. Freundschaftsspiel starten"
+	btn_friendly.custom_minimum_size = Vector2(0, 42)
+	btn_friendly.pressed.connect(func() -> void:
+		var h_idx := friendly_home_selector.selected if friendly_home_selector.selected >= 0 else 0
+		var a_idx := friendly_away_selector.selected if friendly_away_selector.selected >= 0 else 1
+		if h_idx == a_idx:
+			a_idx = (h_idx + 1) % 6
+		visible = false
+		friendly_match_requested.emit(h_idx, a_idx)
+	)
+	vbox.add_child(btn_friendly)
+
+	# 2. Neue Karriere
+	var btn_new_career := Button.new()
+	btn_new_career.name = "BtnNewCareer"
+	btn_new_career.text = "2. Neue Karriere starten (Vereinsauswahl)"
+	btn_new_career.custom_minimum_size = Vector2(0, 42)
+	btn_new_career.pressed.connect(func() -> void:
+		if career != null:
+			var start_club := friendly_home_selector.selected if friendly_home_selector.selected >= 0 else 0
+			career.start_new_career(start_club)
+			career.save_career()
+		show_tab(ScreenTab.CAREER_HUB)
+	)
+	vbox.add_child(btn_new_career)
+
+	# 3. Karriere fortsetzen
+	btn_continue_career = Button.new()
+	btn_continue_career.name = "BtnContinueCareer"
+	btn_continue_career.text = "3. Karriere fortsetzen (Spielstand laden)"
+	btn_continue_career.custom_minimum_size = Vector2(0, 42)
+	btn_continue_career.pressed.connect(func() -> void:
+		if career != null:
+			career.load_career()
+		show_tab(ScreenTab.CAREER_HUB)
+	)
+	vbox.add_child(btn_continue_career)
+
+	# 4. Einstellungen
+	var btn_settings := Button.new()
+	btn_settings.name = "BtnSettings"
+	btn_settings.text = "4. Einstellungen (Grafik & Intel-GPU Profile)"
+	btn_settings.custom_minimum_size = Vector2(0, 42)
+	btn_settings.pressed.connect(func() -> void:
+		show_tab(ScreenTab.SETTINGS)
+	)
+	vbox.add_child(btn_settings)
+
+	# 5. Spiel beenden
+	var btn_quit := Button.new()
+	btn_quit.name = "BtnQuitGame"
+	btn_quit.text = "5. Spiel beenden"
+	btn_quit.custom_minimum_size = Vector2(0, 42)
+	btn_quit.pressed.connect(func() -> void:
+		if career != null:
+			career.save_career()
+		get_tree().quit()
+	)
+	vbox.add_child(btn_quit)
+
+
+func _build_settings_panel() -> void:
+	settings_panel = CenterContainer.new()
+	settings_panel.name = "SettingsPanel"
+	settings_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(settings_panel)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(540, 400)
+	settings_panel.add_child(card)
+
+	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 28)
 	margin.add_theme_constant_override("margin_right", 28)
-	margin.add_theme_constant_override("margin_top", 20)
-	margin.add_theme_constant_override("margin_bottom", 20)
-	add_child(margin)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	card.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	var lbl := Label.new()
+	lbl.text = "GRAFIK- & KAMERA-EINSTELLUNGEN (INTEL-GPU OPTIMIERT)"
+	lbl.add_theme_font_size_override("font_size", 18)
+	vbox.add_child(lbl)
+
+	var chk_stadium := CheckButton.new()
+	chk_stadium.text = "Stadiontribünen & Werbebanden anzeigen"
+	chk_stadium.button_pressed = true
+	chk_stadium.toggled.connect(func(on: bool) -> void:
+		gfx_show_stadium = on
+		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
+	)
+	vbox.add_child(chk_stadium)
+
+	var chk_shadows := CheckButton.new()
+	chk_shadows.text = "Echtzeit-Schatten aktivieren (Aus = schneller auf Intel HD/UHD)"
+	chk_shadows.button_pressed = false
+	chk_shadows.toggled.connect(func(on: bool) -> void:
+		gfx_shadows = on
+		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
+	)
+	vbox.add_child(chk_shadows)
+
+	var zoom_hbox := HBoxContainer.new()
+	vbox.add_child(zoom_hbox)
+	var zoom_lbl := Label.new()
+	zoom_lbl.text = "TV-Kamera Zoom-Faktor:"
+	zoom_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	zoom_hbox.add_child(zoom_lbl)
+
+	var zoom_opt := OptionButton.new()
+	zoom_opt.add_item("Nah (0.85x)", 0)
+	zoom_opt.add_item("TV Standard (1.0x)", 1)
+	zoom_opt.add_item("Weitwinkel Übersicht (1.2x)", 2)
+	zoom_opt.select(1)
+	zoom_opt.item_selected.connect(func(idx: int) -> void:
+		gfx_cam_zoom = 0.85 if idx == 0 else (1.0 if idx == 1 else 1.2)
+		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
+	)
+	zoom_hbox.add_child(zoom_opt)
+
+	var btn_back := Button.new()
+	btn_back.text = "Zurück zum Hauptmenü"
+	btn_back.custom_minimum_size = Vector2(0, 40)
+	btn_back.pressed.connect(func() -> void:
+		show_tab(ScreenTab.MAIN_MENU)
+	)
+	vbox.add_child(btn_back)
+
+
+func _build_career_hub_panel() -> void:
+	career_hub_panel = MarginContainer.new()
+	career_hub_panel.name = "CareerHubPanel"
+	career_hub_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	career_hub_panel.add_theme_constant_override("margin_left", 24)
+	career_hub_panel.add_theme_constant_override("margin_right", 24)
+	career_hub_panel.add_theme_constant_override("margin_top", 18)
+	career_hub_panel.add_theme_constant_override("margin_bottom", 18)
+	add_child(career_hub_panel)
 
 	var root_vbox := VBoxContainer.new()
-	root_vbox.add_theme_constant_override("separation", 12)
-	margin.add_child(root_vbox)
+	root_vbox.add_theme_constant_override("separation", 10)
+	career_hub_panel.add_child(root_vbox)
 
-	# Top Bar: Title + Club Selector + Play / Sim / Close Buttons
+	# Top Bar: Title + Club Selector + Play / Sim / Save / Main Menu Buttons
 	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 16)
+	top_bar.add_theme_constant_override("separation", 12)
 	root_vbox.add_child(top_bar)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.0 – KARRIEREMODUS & LIGA-ZENTRALE"
+	header_label.text = "OPENFOOTBALL 3D v1.1 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_label.add_theme_font_size_override("font_size", 20)
+	header_label.add_theme_font_size_override("font_size", 18)
 	top_bar.add_child(header_label)
 
 	var club_lbl := Label.new()
@@ -66,14 +293,14 @@ func _build_ui() -> void:
 	top_bar.add_child(club_lbl)
 
 	club_selector = OptionButton.new()
-	club_selector.custom_minimum_size = Vector2(190, 34)
+	club_selector.custom_minimum_size = Vector2(175, 34)
 	club_selector.item_selected.connect(_on_club_selected)
 	top_bar.add_child(club_selector)
 
 	var btn_play := Button.new()
 	btn_play.name = "BtnPlayMatch"
-	btn_play.text = "Anstoß (3D-Match spielen)"
-	btn_play.custom_minimum_size = Vector2(210, 36)
+	btn_play.text = "Spieltag selbst spielen"
+	btn_play.custom_minimum_size = Vector2(180, 36)
 	btn_play.pressed.connect(func() -> void:
 		visible = false
 		start_match_requested.emit()
@@ -83,36 +310,55 @@ func _build_ui() -> void:
 	var btn_sim := Button.new()
 	btn_sim.name = "BtnSimMatch"
 	btn_sim.text = "Spieltag simulieren"
-	btn_sim.custom_minimum_size = Vector2(165, 36)
+	btn_sim.custom_minimum_size = Vector2(155, 36)
 	btn_sim.pressed.connect(func() -> void:
 		quick_sim_match_requested.emit()
 	)
 	top_bar.add_child(btn_sim)
 
+	var btn_save := Button.new()
+	btn_save.name = "BtnSaveCareer"
+	btn_save.text = "Speichern"
+	btn_save.custom_minimum_size = Vector2(95, 36)
+	btn_save.pressed.connect(func() -> void:
+		if career != null and career.save_career():
+			status_label.text = "Karriere-Spielstand erfolgreich gespeichert!"
+	)
+	top_bar.add_child(btn_save)
+
+	var btn_main_menu := Button.new()
+	btn_main_menu.name = "BtnToMainMenu"
+	btn_main_menu.text = "Hauptmenü"
+	btn_main_menu.custom_minimum_size = Vector2(105, 36)
+	btn_main_menu.pressed.connect(func() -> void:
+		show_tab(ScreenTab.MAIN_MENU)
+	)
+	top_bar.add_child(btn_main_menu)
+
 	var btn_resume := Button.new()
 	btn_resume.name = "BtnResume"
-	btn_resume.text = "Zurück aufs Feld [ESC]"
-	btn_resume.custom_minimum_size = Vector2(165, 36)
+	btn_resume.text = "Feld [ESC]"
+	btn_resume.custom_minimum_size = Vector2(95, 36)
 	btn_resume.pressed.connect(func() -> void:
 		visible = false
 	)
 	top_bar.add_child(btn_resume)
 
-	# 3-Column Content Area: League Standings | Squad & Training | Transfer Market
+	# 3-Column Content Area: League Standings | Squad, Lineup & Training | Transfer Market
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 18)
+	cols.add_theme_constant_override("separation", 16)
 	root_vbox.add_child(cols)
 
-	# Column 1: League Table & Next Fixture
+	# Column 1: League Table & Schedule
 	var col_league := VBoxContainer.new()
 	col_league.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col_league.size_flags_stretch_ratio = 1.05
 	cols.add_child(col_league)
 
 	var lbl_standings := Label.new()
-	lbl_standings.text = "LIGA-TABELLE & SPIELPLAN"
-	lbl_standings.add_theme_font_size_override("font_size", 16)
+	lbl_standings.text = "LIGA-TABELLE, SPIELPLAN & FINANZEN"
+	lbl_standings.add_theme_font_size_override("font_size", 15)
 	col_league.add_child(lbl_standings)
 
 	standings_text = RichTextLabel.new()
@@ -120,16 +366,35 @@ func _build_ui() -> void:
 	standings_text.bbcode_enabled = false
 	col_league.add_child(standings_text)
 
-	# Column 2: Squad, Training & Contracts
+	# Column 2: Squad, Lineup Editing (Formation + Swap), Training & Contracts
 	var col_squad := VBoxContainer.new()
 	col_squad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_squad.size_flags_stretch_ratio = 1.25
+	col_squad.size_flags_stretch_ratio = 1.35
 	cols.add_child(col_squad)
 
+	var squad_header_box := HBoxContainer.new()
+	col_squad.add_child(squad_header_box)
+
 	var lbl_squad := Label.new()
-	lbl_squad.text = "KADER (11 SPIELER), TRAINING & VERTRÄGE"
-	lbl_squad.add_theme_font_size_override("font_size", 16)
-	col_squad.add_child(lbl_squad)
+	lbl_squad.text = "KADER & AUFSTELLUNG ([START-11] / [BANK])"
+	lbl_squad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_squad.add_theme_font_size_override("font_size", 15)
+	squad_header_box.add_child(lbl_squad)
+
+	var fmt_lbl := Label.new()
+	fmt_lbl.text = "Formation:"
+	squad_header_box.add_child(fmt_lbl)
+
+	formation_selector = OptionButton.new()
+	formation_selector.add_item("4-3-3", 0)
+	formation_selector.add_item("4-4-2", 1)
+	formation_selector.add_item("3-5-2", 2)
+	formation_selector.item_selected.connect(func(idx: int) -> void:
+		if career != null:
+			var fmt_str := formation_selector.get_item_text(idx)
+			status_label.text = career.change_club_formation(fmt_str)
+	)
+	squad_header_box.add_child(formation_selector)
 
 	squad_list = ItemList.new()
 	squad_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -138,6 +403,29 @@ func _build_ui() -> void:
 	)
 	col_squad.add_child(squad_list)
 
+	# Lineup & Sell Action Row
+	var lineup_bar := HBoxContainer.new()
+	lineup_bar.add_theme_constant_override("separation", 8)
+	col_squad.add_child(lineup_bar)
+
+	var btn_swap := Button.new()
+	btn_swap.name = "BtnSwapLineup"
+	btn_swap.text = "Position tauschen (Start-11 <-> Bank)"
+	btn_swap.pressed.connect(_on_swap_lineup_pressed)
+	lineup_bar.add_child(btn_swap)
+
+	var btn_sell := Button.new()
+	btn_sell.name = "BtnSellPlayer"
+	btn_sell.text = "Spieler verkaufen (+Budget)"
+	btn_sell.pressed.connect(_on_sell_player_pressed)
+	lineup_bar.add_child(btn_sell)
+
+	var btn_contract := Button.new()
+	btn_contract.text = "Vertrag +2J"
+	btn_contract.pressed.connect(_on_extend_contract_pressed)
+	lineup_bar.add_child(btn_contract)
+
+	# Training Row
 	var train_bar := HBoxContainer.new()
 	train_bar.add_theme_constant_override("separation", 8)
 	col_squad.add_child(train_bar)
@@ -157,20 +445,15 @@ func _build_ui() -> void:
 	btn_train_all.pressed.connect(func() -> void: _on_train_pressed("all"))
 	train_bar.add_child(btn_train_all)
 
-	var btn_contract := Button.new()
-	btn_contract.text = "Vertrag +2J"
-	btn_contract.pressed.connect(_on_extend_contract_pressed)
-	train_bar.add_child(btn_contract)
-
 	# Column 3: Transfer Market
 	var col_market := VBoxContainer.new()
 	col_market.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_market.size_flags_stretch_ratio = 1.1
+	col_market.size_flags_stretch_ratio = 1.05
 	cols.add_child(col_market)
 
 	var lbl_market := Label.new()
-	lbl_market.text = "TRANSFERMARKT (SPIELER VERPFLICHTEN)"
-	lbl_market.add_theme_font_size_override("font_size", 16)
+	lbl_market.text = "TRANSFERMARKT (KAUFEN)"
+	lbl_market.add_theme_font_size_override("font_size", 15)
 	col_market.add_child(lbl_market)
 
 	market_list = ItemList.new()
@@ -186,8 +469,8 @@ func _build_ui() -> void:
 
 	# Bottom Status Bar
 	status_label = Label.new()
-	status_label.text = "Bereit. Wähle einen Verein, trainiere dein Team oder starte das nächste 3D-Match!"
-	status_label.modulate = Color(0.85, 0.95, 0.75)
+	status_label.text = "Bereit. Wähle einen Verein, bearbeite deine Aufstellung oder spiele den nächsten Spieltag!"
+	status_label.modulate = Color(0.85, 0.96, 0.75)
 	root_vbox.add_child(status_label)
 
 
@@ -196,18 +479,38 @@ func _on_club_selected(idx: int) -> void:
 		career.select_user_club(idx)
 
 
+func _on_swap_lineup_pressed() -> void:
+	if career == null:
+		return
+	if swap_source_index < 0:
+		swap_source_index = selected_squad_index
+		var club := career.get_user_club()
+		if swap_source_index >= 0 and swap_source_index < club.squad.size():
+			status_label.text = "Tausch-Kandidat 1 markiert: %s. Wähle jetzt den 2. Spieler und klicke erneut 'Position tauschen'!" % club.squad[swap_source_index].player_name
+	else:
+		var msg := career.swap_club_lineup(swap_source_index, selected_squad_index)
+		swap_source_index = -1
+		status_label.text = msg
+
+
+func _on_sell_player_pressed() -> void:
+	if career == null:
+		return
+	var msg := career.sell_squad_player(selected_squad_index)
+	selected_squad_index = clampi(selected_squad_index, 0, career.get_user_club().squad.size() - 1)
+	status_label.text = msg
+
+
 func _on_train_pressed(attr: String) -> void:
 	if career == null:
 		return
-	var msg := career.train_player(selected_squad_index, attr)
-	status_label.text = msg
+	status_label.text = career.train_player(selected_squad_index, attr)
 
 
 func _on_extend_contract_pressed() -> void:
 	if career == null:
 		return
-	var msg := career.extend_player_contract(selected_squad_index)
-	status_label.text = msg
+	status_label.text = career.extend_player_contract(selected_squad_index)
 
 
 func _on_buy_pressed() -> void:
@@ -215,8 +518,7 @@ func _on_buy_pressed() -> void:
 		return
 	var sel := market_list.get_selected_items()
 	var idx := sel[0] if not sel.is_empty() else 0
-	var msg := career.buy_transfer_player(idx, selected_squad_index)
-	status_label.text = msg
+	status_label.text = career.buy_transfer_player(idx, selected_squad_index)
 
 
 func _refresh_ui() -> void:
@@ -225,21 +527,33 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.0 | %s | Budget: %.2f Mio EUR | Spieltag %d/%d" % [
+	header_label.text = "OPENFOOTBALL 3D v1.1 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
+		club.formation_name,
 		float(club.budget) / 1000000.0,
+		int(club.get_total_wage_bill() / 1000),
 		mini(career.current_matchday, career.total_matchdays),
-		career.total_matchdays
+		career.total_matchdays,
+		career.season_year
 	]
 
-	# Populate club selector if needed
+	if btn_continue_career != null:
+		btn_continue_career.disabled = not career.has_saved_career()
+
 	if club_selector.item_count != career.clubs.size():
 		club_selector.clear()
+		friendly_home_selector.clear()
+		friendly_away_selector.clear()
 		for i in range(career.clubs.size()):
-			club_selector.add_item(career.clubs[i].team_name, i)
+			var cname := career.clubs[i].team_name
+			club_selector.add_item(cname, i)
+			friendly_home_selector.add_item(cname, i)
+			friendly_away_selector.add_item(cname, i)
+		friendly_home_selector.select(0)
+		friendly_away_selector.select(1)
 	club_selector.select(career.user_club_index)
 
-	# Standings text
+	# Standings & Schedule text
 	var lines := "Pl. Verein                Sp  S  U  N   Tore   Diff  Pkt\n"
 	lines += "--------------------------------------------------------\n"
 	var sorted := career.get_sorted_standings()
@@ -250,18 +564,23 @@ func _refresh_ui() -> void:
 			i + 1, marker, c.team_name, c.played, c.wins, c.draws, c.losses,
 			c.goals_for, c.goals_against, c.get_goal_difference(), c.points
 		]
-	lines += "\nNächstes Spiel:\n%s vs. %s (Team-OVR: %d vs %d)\nOffene Trainingseinheiten: %d" % [
-		club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating(), career.training_sessions_left
+	lines += "\nNächstes Pflichtspiel (Spieltag %d):\n%s vs. %s (Team-OVR: %d vs %d)\n" % [
+		mini(career.current_matchday, career.total_matchdays),
+		club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating()
+	]
+	lines += "Offene Trainingseinheiten: %d | Kadergröße: %d Spieler" % [
+		career.training_sessions_left, club.squad.size()
 	]
 	standings_text.text = lines
 
-	# Squad list
+	# Squad list (First 11 = START-11, 12+ = BANK)
 	squad_list.clear()
 	for i in range(club.squad.size()):
 		var p := club.squad[i]
-		var entry := "#%02d [%s] %-16s | OVR %d (SPD:%d SHT:%d PAS:%d) | %d J." % [
-			p.shirt_number, p.role, p.player_name, p.get_overall_rating(),
-			int(p.speed), int(p.shot_power), int(p.pass_accuracy), p.contract_years
+		var slot_tag := "START-11" if i < 11 else "BANK    "
+		var entry := "[%s] #%02d (%s) %-14s | OVR %d | Wert: %.2fM | %dJ." % [
+			slot_tag, p.shirt_number, p.role, p.player_name,
+			p.get_overall_rating(), float(p.market_value) / 1000000.0, p.contract_years
 		]
 		squad_list.add_item(entry)
 	if selected_squad_index >= 0 and selected_squad_index < squad_list.item_count:
@@ -271,8 +590,9 @@ func _refresh_ui() -> void:
 	market_list.clear()
 	for i in range(career.transfer_market.size()):
 		var tp := career.transfer_market[i]
-		var m_entry := "[%s] %-16s | OVR %d | %.2f Mio EUR" % [
-			tp.role, tp.player_name, tp.get_overall_rating(), float(tp.market_value) / 1000000.0
+		var m_entry := "[%s] %-15s | OVR %d | %.2f Mio EUR (Gehalt: %dk)" % [
+			tp.role, tp.player_name, tp.get_overall_rating(),
+			float(tp.market_value) / 1000000.0, int(tp.wage / 1000)
 		]
 		market_list.add_item(m_entry)
 	if market_list.item_count > 0:

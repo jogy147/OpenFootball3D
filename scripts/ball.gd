@@ -3,20 +3,26 @@ class_name Ball
 
 @export var radius: float = 0.22
 @export var ball_mass: float = 0.43
-@export var bounciness: float = 0.65
-@export var friction_value: float = 0.45
+@export var bounciness: float = 0.62
+@export var friction_value: float = 0.48
+@export var max_ball_speed: float = 32.0
 
-var spawn_position: Vector3 = Vector3(0.0, 0.5, 0.0)
+var spawn_position: Vector3 = Vector3(0.0, 0.45, 0.0)
 var last_touch_team: String = "Home"
 var last_touch_player: Node3D = null
 
 
 func _ready() -> void:
 	add_to_group("ball")
+	# Layer 2 = Ball; collides with Layer 1 (Ground & Goalposts).
+	# Players do NOT have collision_mask on Layer 2, preventing RigidBody-vs-CharacterBody vertical launch glitches!
+	collision_layer = 2
+	collision_mask = 1
+
 	mass = ball_mass
 	continuous_cd = true
-	linear_damp = 0.35
-	angular_damp = 0.4
+	linear_damp = 0.42
+	angular_damp = 0.55
 
 	var phys_mat := PhysicsMaterial.new()
 	phys_mat.bounce = bounciness
@@ -40,20 +46,52 @@ func _ready() -> void:
 		sphere_mesh.radial_segments = 16
 		sphere_mesh.rings = 8
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.96, 0.96, 0.96)
+		mat.albedo_color = Color(0.97, 0.97, 0.97)
 		mat.roughness = 0.35
 		sphere_mesh.material = mat
 		mesh_inst.mesh = sphere_mesh
 		add_child(mesh_inst)
 
+		# Classic black pentagon accents on ball so spin is visually recognizable
+		var patch_mat := StandardMaterial3D.new()
+		patch_mat.albedo_color = Color(0.10, 0.10, 0.12)
+		var patch_dirs: Array[Vector3] = [
+			Vector3(1, 0, 0), Vector3(-1, 0, 0),
+			Vector3(0, 1, 0), Vector3(0, -1, 0),
+			Vector3(0, 0, 1), Vector3(0, 0, -1)
+		]
+		for d in patch_dirs:
+			var p_mesh := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(0.11, 0.11, 0.11)
+			b.material = patch_mat
+			p_mesh.mesh = b
+			p_mesh.position = d * (radius * 0.72)
+			mesh_inst.add_child(p_mesh)
+
+
+func _physics_process(_delta: float) -> void:
+	# Prevent unrealistic ball velocities or falling below ground
+	if linear_velocity.length() > max_ball_speed:
+		linear_velocity = linear_velocity.normalized() * max_ball_speed
+	if global_position.y < -1.0 or not global_position.is_finite():
+		reset_ball(Vector3(clampf(global_position.x, -29.0, 29.0), 0.45, clampf(global_position.z, -19.0, 19.0)))
+
 
 func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
 	var dir_norm := direction.normalized()
+	if not dir_norm.is_finite() or dir_norm.length_squared() < 0.0001:
+		dir_norm = Vector3(1.0, 0.0, 0.0)
+	# Set predictable kick velocity + impulse so passes and shots feel crisp
+	var current_horiz := Vector3(linear_velocity.x, 0.0, linear_velocity.z)
+	var damped := current_horiz * 0.25
+	linear_velocity = Vector3(damped.x, maxf(0.0, linear_velocity.y * 0.2), damped.z)
 	var impulse := dir_norm * power + Vector3.UP * upward_lift
 	apply_central_impulse(impulse)
 
 
 func reset_ball(new_position: Vector3 = spawn_position) -> void:
+	sleeping = false
 	PhysicsServer3D.body_set_state(
 		get_rid(),
 		PhysicsServer3D.BODY_STATE_TRANSFORM,

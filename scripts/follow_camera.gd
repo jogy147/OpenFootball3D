@@ -3,21 +3,29 @@ class_name FollowCamera
 
 @export var target_path: NodePath
 @export var ball_path: NodePath
-@export var offset: Vector3 = Vector3(0.0, 14.5, 19.5)
-@export var smooth_speed: float = 5.5
-@export var ball_weight: float = 0.62
-@export var max_x_pan: float = 22.0
-@export var max_z_pan: float = 9.0
+@export var base_offset: Vector3 = Vector3(0.0, 14.5, 19.5)
+@export var zoom_scale: float = 1.0
+@export var smooth_speed: float = 6.0
+@export var ball_weight: float = 0.58
+@export var max_x_pan: float = 23.0
+@export var max_z_pan: float = 9.5
 
+var offset: Vector3 = Vector3(0.0, 14.5, 19.5)
 var target: Node3D = null
 var ball_target: Node3D = null
 
 
 func _ready() -> void:
+	offset = base_offset * zoom_scale
 	if not target_path.is_empty():
 		target = get_node_or_null(target_path)
 	if not ball_path.is_empty():
 		ball_target = get_node_or_null(ball_path)
+
+
+func set_zoom_scale(new_zoom: float) -> void:
+	zoom_scale = clampf(new_zoom, 0.7, 1.5)
+	offset = base_offset * zoom_scale
 
 
 func _physics_process(delta: float) -> void:
@@ -25,21 +33,25 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var focus_pos := Vector3.ZERO
+	var dynamic_zoom := zoom_scale
 	if target != null and ball_target != null:
 		focus_pos = target.global_position.lerp(ball_target.global_position, ball_weight)
+		var spread := Vector2(target.global_position.x, target.global_position.z).distance_to(
+			Vector2(ball_target.global_position.x, ball_target.global_position.z)
+		)
+		dynamic_zoom = zoom_scale * clampf(1.0 + (spread - 10.0) * 0.008, 0.92, 1.18)
 	elif target != null:
 		focus_pos = target.global_position
 	else:
 		focus_pos = ball_target.global_position
 
-	# Classic TV Broadcast Camera clamping so the pitch and North Tribune stay framed
 	var clamped_focus := Vector3(
 		clampf(focus_pos.x, -max_x_pan, max_x_pan),
 		0.0,
 		clampf(focus_pos.z * 0.55, -max_z_pan, max_z_pan)
 	)
 
-	var desired_position := clamped_focus + offset
+	var desired_position := clamped_focus + base_offset * dynamic_zoom
 	global_position = global_position.lerp(desired_position, clampf(smooth_speed * delta, 0.0, 1.0))
 
 	var look_target := Vector3(clamped_focus.x, 0.5, focus_pos.z * 0.35)

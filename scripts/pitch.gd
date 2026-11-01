@@ -8,8 +8,12 @@ class_name Pitch
 @export var goal_height: float = 2.44
 @export var goal_depth: float = 2.0
 
+var stadium_root: Node3D = null
+
 
 func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 7
 	_build_ground()
 	_build_markings()
 	_build_boundary_walls()
@@ -18,32 +22,37 @@ func _ready() -> void:
 	_build_stadium_tribunes()
 
 
+func set_stadium_details_visible(show_details: bool) -> void:
+	if stadium_root != null:
+		stadium_root.visible = show_details
+
+
 func _build_ground() -> void:
 	var ground_mesh := MeshInstance3D.new()
 	ground_mesh.name = "GroundMesh"
 	var box := BoxMesh.new()
 	box.size = Vector3(pitch_length + boundary_margin * 2.0, 0.5, pitch_width + boundary_margin * 2.0)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.15, 0.50, 0.17)
-	mat.roughness = 0.88
+	mat.albedo_color = Color(0.14, 0.48, 0.16)
+	mat.roughness = 0.90
 	box.material = mat
 	ground_mesh.mesh = box
 	ground_mesh.position = Vector3(0.0, -0.25, 0.0)
 	add_child(ground_mesh)
 
-	# Subtle lighter turf stripes (low-poly, un-collided visual detail)
+	# Alternating mowed turf stripes (12 stripes across the 60m length)
 	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = Color(0.18, 0.55, 0.20)
+	stripe_mat.albedo_color = Color(0.18, 0.56, 0.21)
 	stripe_mat.roughness = 0.88
-	var stripe_width := pitch_length / 10.0
-	for i in range(5):
+	var stripe_width: float = pitch_length / 12.0
+	for i in range(6):
 		var stripe := MeshInstance3D.new()
 		stripe.name = "TurfStripe_%d" % i
 		var sb := BoxMesh.new()
 		sb.size = Vector3(stripe_width, 0.005, pitch_width)
 		sb.material = stripe_mat
 		stripe.mesh = sb
-		var x_center := -pitch_length * 0.5 + stripe_width * (float(i) * 2.0 + 0.5)
+		var x_center: float = -pitch_length * 0.5 + stripe_width * (float(i) * 2.0 + 0.5)
 		stripe.position = Vector3(x_center, 0.003, 0.0)
 		add_child(stripe)
 
@@ -58,10 +67,10 @@ func _build_ground() -> void:
 
 func _build_markings() -> void:
 	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.95, 0.95, 0.95)
-	line_mat.roughness = 0.7
-	var line_thickness := 0.15
-	var y_pos := 0.012
+	line_mat.albedo_color = Color(0.96, 0.96, 0.96)
+	line_mat.roughness = 0.65
+	var line_thickness: float = 0.16
+	var y_pos: float = 0.012
 
 	# Sidelines (Top and Bottom along Z)
 	_create_line(Vector3(0.0, y_pos, -pitch_width * 0.5), Vector3(pitch_length, 0.015, line_thickness), line_mat)
@@ -72,15 +81,54 @@ func _build_markings() -> void:
 	# Halfway line
 	_create_line(Vector3(0.0, y_pos, 0.0), Vector3(line_thickness, 0.015, pitch_width), line_mat)
 
-	# Penalty boxes (Left and Right)
+	# Center circle & center spot
+	var center_circle := MeshInstance3D.new()
+	center_circle.name = "CenterCircle"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 5.82
+	torus.outer_radius = 6.0
+	torus.rings = 28
+	torus.ring_segments = 8
+	torus.material = line_mat
+	center_circle.mesh = torus
+	center_circle.position = Vector3(0.0, y_pos, 0.0)
+	add_child(center_circle)
+
+	var center_spot := MeshInstance3D.new()
+	var spot_cyl := CylinderMesh.new()
+	spot_cyl.top_radius = 0.28
+	spot_cyl.bottom_radius = 0.28
+	spot_cyl.height = 0.02
+	spot_cyl.material = line_mat
+	center_spot.mesh = spot_cyl
+	center_spot.position = Vector3(0.0, y_pos, 0.0)
+	add_child(center_spot)
+
+	# Penalty boxes (16m box), 5m Goal area boxes & Penalty spots
 	var pen_depth: float = 9.5
 	var pen_width: float = 20.0
+	var goal_box_depth: float = 3.5
+	var goal_box_width: float = 11.0
+
 	for side_sign: float in [-1.0, 1.0]:
 		var x_front: float = side_sign * (pitch_length * 0.5 - pen_depth)
 		var x_mid: float = side_sign * (pitch_length * 0.5 - pen_depth * 0.5)
 		_create_line(Vector3(x_front, y_pos, 0.0), Vector3(line_thickness, 0.015, pen_width), line_mat)
 		_create_line(Vector3(x_mid, y_pos, -pen_width * 0.5), Vector3(pen_depth, 0.015, line_thickness), line_mat)
 		_create_line(Vector3(x_mid, y_pos, pen_width * 0.5), Vector3(pen_depth, 0.015, line_thickness), line_mat)
+
+		# 5m Goal Area
+		var gx_front: float = side_sign * (pitch_length * 0.5 - goal_box_depth)
+		var gx_mid: float = side_sign * (pitch_length * 0.5 - goal_box_depth * 0.5)
+		_create_line(Vector3(gx_front, y_pos, 0.0), Vector3(line_thickness, 0.015, goal_box_width), line_mat)
+		_create_line(Vector3(gx_mid, y_pos, -goal_box_width * 0.5), Vector3(goal_box_depth, 0.015, line_thickness), line_mat)
+		_create_line(Vector3(gx_mid, y_pos, goal_box_width * 0.5), Vector3(goal_box_depth, 0.015, line_thickness), line_mat)
+
+		# Penalty Spot
+		var p_spot := MeshInstance3D.new()
+		p_spot.mesh = spot_cyl
+		p_spot.position = Vector3(side_sign * (pitch_length * 0.5 - 6.8), y_pos, 0.0)
+		add_child(p_spot)
 
 
 func _create_line(pos: Vector3, size: Vector3, mat: Material) -> void:
@@ -94,9 +142,9 @@ func _create_line(pos: Vector3, size: Vector3, mat: Material) -> void:
 
 
 func _build_boundary_walls() -> void:
-	var wall_height := 4.5
-	var total_length := pitch_length + boundary_margin * 2.0
-	var total_width := pitch_width + boundary_margin * 2.0
+	var wall_height: float = 4.5
+	var total_length: float = pitch_length + boundary_margin * 2.0
+	var total_width: float = pitch_width + boundary_margin * 2.0
 	_add_invisible_wall(Vector3(0.0, wall_height * 0.5, -total_width * 0.5), Vector3(total_length, wall_height, 0.5))
 	_add_invisible_wall(Vector3(0.0, wall_height * 0.5, total_width * 0.5), Vector3(total_length, wall_height, 0.5))
 	_add_invisible_wall(Vector3(-total_length * 0.5, wall_height * 0.5, 0.0), Vector3(0.5, wall_height, total_width))
@@ -119,11 +167,15 @@ func _build_goal(x_line: float, dir_sign: float, node_name: String) -> void:
 	add_child(goal_root)
 
 	var post_mat := StandardMaterial3D.new()
-	post_mat.albedo_color = Color(0.95, 0.95, 0.95)
-	post_mat.roughness = 0.35
+	post_mat.albedo_color = Color(0.96, 0.96, 0.98)
+	post_mat.roughness = 0.3
 
-	var post_radius := 0.08
-	for z_sign in [-1.0, 1.0]:
+	var net_strut_mat := StandardMaterial3D.new()
+	net_strut_mat.albedo_color = Color(0.88, 0.90, 0.92)
+	net_strut_mat.roughness = 0.6
+
+	var post_radius: float = 0.08
+	for z_sign: float in [-1.0, 1.0]:
 		var post_mesh := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = post_radius
@@ -159,31 +211,63 @@ func _build_goal(x_line: float, dir_sign: float, node_name: String) -> void:
 	crossbar_col.position = Vector3(x_line, goal_height, 0.0)
 	add_child(crossbar_col)
 
-	# Back net collision & semi-transparent mesh
+	# Visible Goal Net (Back, Top & Side translucent panels + crisp white grid mesh strands)
 	var net_mat := StandardMaterial3D.new()
-	net_mat.albedo_color = Color(0.85, 0.85, 0.85, 0.35)
+	net_mat.albedo_color = Color(0.92, 0.94, 0.96, 0.38)
 	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var back_net := MeshInstance3D.new()
+	back_net.name = "BackNetPanel"
 	var back_box := BoxMesh.new()
-	back_box.size = Vector3(0.1, goal_height, goal_width)
+	back_box.size = Vector3(0.08, goal_height, goal_width)
 	back_box.material = net_mat
 	back_net.mesh = back_box
 	back_net.position = Vector3(dir_sign * goal_depth, goal_height * 0.5, 0.0)
 	goal_root.add_child(back_net)
 
+	# Horizontal and vertical net grid bars on back net so net is clearly visible on any GPU
+	for h_idx in range(1, 5):
+		var h_y: float = (goal_height / 5.0) * float(h_idx)
+		var strand := MeshInstance3D.new()
+		var sb := BoxMesh.new()
+		sb.size = Vector3(0.03, 0.025, goal_width)
+		sb.material = net_strut_mat
+		strand.mesh = sb
+		strand.position = Vector3(dir_sign * goal_depth, h_y, 0.0)
+		goal_root.add_child(strand)
+
+	for v_idx in range(-4, 5):
+		var v_z: float = float(v_idx) * (goal_width / 10.0)
+		var v_strand := MeshInstance3D.new()
+		var vb := BoxMesh.new()
+		vb.size = Vector3(0.03, goal_height, 0.025)
+		vb.material = net_strut_mat
+		v_strand.mesh = vb
+		v_strand.position = Vector3(dir_sign * goal_depth, goal_height * 0.5, v_z)
+		goal_root.add_child(v_strand)
+
+	# Roof net panel
+	var top_net := MeshInstance3D.new()
+	var top_box := BoxMesh.new()
+	top_box.size = Vector3(goal_depth, 0.05, goal_width)
+	top_box.material = net_mat
+	top_net.mesh = top_box
+	top_net.position = Vector3(dir_sign * goal_depth * 0.5, goal_height, 0.0)
+	goal_root.add_child(top_net)
+
 	var back_col := CollisionShape3D.new()
 	var back_shape := BoxShape3D.new()
-	back_shape.size = back_box.size
+	back_shape.size = Vector3(0.15, goal_height, goal_width)
 	back_col.shape = back_shape
 	back_col.position = Vector3(x_line + dir_sign * goal_depth, goal_height * 0.5, 0.0)
 	add_child(back_col)
 
-	# Side nets (Left/Right of goal box so side shots don't enter through the side)
-	for side_z_sign in [-1.0, 1.0]:
+	# Side nets & collisions
+	for side_z_sign: float in [-1.0, 1.0]:
 		var side_net := MeshInstance3D.new()
 		var side_box := BoxMesh.new()
-		side_box.size = Vector3(goal_depth, goal_height, 0.1)
+		side_box.size = Vector3(goal_depth, goal_height, 0.08)
 		side_box.material = net_mat
 		side_net.mesh = side_box
 		side_net.position = Vector3(dir_sign * goal_depth * 0.5, goal_height * 0.5, side_z_sign * goal_width * 0.5)
@@ -191,14 +275,14 @@ func _build_goal(x_line: float, dir_sign: float, node_name: String) -> void:
 
 		var side_col := CollisionShape3D.new()
 		var side_shape := BoxShape3D.new()
-		side_shape.size = side_box.size
+		side_shape.size = Vector3(goal_depth, goal_height, 0.15)
 		side_col.shape = side_shape
 		side_col.position = Vector3(x_line + dir_sign * goal_depth * 0.5, goal_height * 0.5, side_z_sign * goal_width * 0.5)
 		add_child(side_col)
 
 
 func _build_stadium_tribunes() -> void:
-	var stadium_root := Node3D.new()
+	stadium_root = Node3D.new()
 	stadium_root.name = "StadiumEnvironment"
 	add_child(stadium_root)
 
@@ -216,7 +300,7 @@ func _build_stadium_tribunes() -> void:
 		Color(0.92, 0.78, 0.18)
 	]
 
-	# Advertising board along the far sideline (-Z, visible in TV broadcast camera)
+	# Advertising board along the far sideline (-Z)
 	var ad_board := MeshInstance3D.new()
 	ad_board.name = "AdvertisingBoardNorth"
 	var ad_box := BoxMesh.new()
@@ -226,7 +310,7 @@ func _build_stadium_tribunes() -> void:
 	ad_board.position = Vector3(0.0, 0.48, -pitch_width * 0.5 - 2.2)
 	stadium_root.add_child(ad_board)
 
-	# Stepped North Tribune (Main background grandstand visible in TV camera)
+	# Stepped North Tribune (Main background grandstand)
 	var north_tribune := Node3D.new()
 	north_tribune.name = "TribuneNorth"
 	stadium_root.add_child(north_tribune)
@@ -244,7 +328,6 @@ func _build_stadium_tribunes() -> void:
 		step_mesh.position = Vector3(0.0, 0.7 + float(tier) * 1.25, -pitch_width * 0.5 - 4.5 - float(tier) * 2.0)
 		north_tribune.add_child(step_mesh)
 
-	# Tribune roof over North Stand
 	var roof_mesh := MeshInstance3D.new()
 	roof_mesh.name = "TribuneRoofNorth"
 	var roof_box := BoxMesh.new()
@@ -254,7 +337,6 @@ func _build_stadium_tribunes() -> void:
 	roof_mesh.position = Vector3(0.0, 6.8, -pitch_width * 0.5 - 7.0)
 	north_tribune.add_child(roof_mesh)
 
-	# West & East Goal-End Stands (compact low-poly stands behind both goals)
 	for side_sign: float in [-1.0, 1.0]:
 		var stand_name := "TribuneWest" if side_sign < 0.0 else "TribuneEast"
 		var end_stand := Node3D.new()

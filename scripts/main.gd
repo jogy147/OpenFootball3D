@@ -3,13 +3,33 @@ class_name GameManager
 
 signal score_updated(score_home: int, score_away: int)
 signal match_event_triggered(event_text: String)
+signal match_state_changed(new_state: int, state_name: String)
 signal half_time_reached()
 signal full_time_reached(score_home: int, score_away: int)
+
+enum MatchState {
+	PLAYING = 0,
+	THROW_IN = 1,
+	CORNER = 2,
+	GOAL_KICK = 3,
+	KICK_OFF = 4,
+	HALF_TIME = 5,
+	FULL_TIME = 6
+}
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 
 var score_home: int = 0
 var score_away: int = 0
+
+# Match State Machine & Set Piece Execution
+var match_state: MatchState = MatchState.PLAYING
+var set_piece_timer: float = 0.0
+var set_piece_team: String = "Home"
+var set_piece_taker: Player = null
+var set_piece_receiver: Player = null
+var set_piece_spot: Vector3 = Vector3.ZERO
+var is_friendly_match: bool = false
 
 # Match Clock & Rules State (90 simulated minutes; 1 real sec = 1.5 match mins -> 60s full match)
 @export var match_speed_minutes_per_sec: float = 1.5
@@ -26,6 +46,7 @@ var away_team_data: TeamData = null
 var home_players: Array[Player] = []
 var away_players: Array[Player] = []
 var active_player: Player = null
+var last_switch_msec: int = 0
 
 @onready var pitch: Pitch = $Pitch
 @onready var ball: Ball = $Ball
@@ -59,15 +80,29 @@ func _setup_hud_extensions() -> void:
 	if hud == null:
 		return
 
+	# Broadcast Scoreboard Bar backdrop for better readability
+	var top_panel := hud.get_node_or_null("TopScoreboardBG") as ColorRect
+	if top_panel == null:
+		top_panel = ColorRect.new()
+		top_panel.name = "TopScoreboardBG"
+		top_panel.color = Color(0.04, 0.07, 0.12, 0.82)
+		top_panel.offset_left = 10.0
+		top_panel.offset_top = 8.0
+		top_panel.offset_right = 1270.0
+		top_panel.offset_bottom = 78.0
+		hud.add_child(top_panel)
+		hud.move_child(top_panel, 0)
+
 	info_label = hud.get_node_or_null("InfoLabel") as Label
 	if info_label == null:
 		info_label = Label.new()
 		info_label.name = "InfoLabel"
 		info_label.offset_left = 20.0
 		info_label.offset_top = 44.0
-		info_label.offset_right = 1150.0
-		info_label.offset_bottom = 80.0
-		info_label.text = "[WASD] Laufen | [Shift] Sprint | [J/Space] Pass | [K/Enter] Schuss | [L] Zweikampf | [Q/Tab] Spielerwechsel | [ESC] Karrieremenü"
+		info_label.offset_right = 1250.0
+		info_label.offset_bottom = 76.0
+		info_label.modulate = Color(0.82, 0.92, 1.0)
+		info_label.text = "[WASD] Laufen | [Shift] Sprint | [J/Space] Pass | [K/Enter] Schuss | [L] Zweikampf | [C] Sprung | [Q] Nächster Spieler | [Tab] Ballnächster | [ESC] Haupt-& Karrieremenü"
 		hud.add_child(info_label)
 
 	career_menu = hud.get_node_or_null("CareerMenuUI") as CareerMenuUI
@@ -79,6 +114,18 @@ func _setup_hud_extensions() -> void:
 		career_menu.setup(career)
 		career_menu.start_match_requested.connect(_on_start_career_match)
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
+		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
+		career_menu.graphics_settings_changed.connect(_on_graphics_settings_changed)
+
+
+func _on_graphics_settings_changed(_preset: String, show_stadium: bool, shadows_on: bool, cam_zoom: float) -> void:
+	if pitch != null:
+		pitch.set_stadium_details_visible(show_stadium)
+	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if sun != null:
+		sun.shadow_enabled = shadows_on
+	if camera != null:
+		camera.set_zoom_scale(cam_zoom)
 
 
 func _setup_teams_and_players() -> void:
@@ -94,7 +141,8 @@ func _setup_teams_and_players() -> void:
 	home_players.clear()
 	away_players.clear()
 
-	var offsets := TeamData.get_default_433_offsets()
+	var home_offsets := TeamData.get_formation_offsets(home_team_data.formation_name)
+	var away_offsets := TeamData.get_formation_offsets(away_team_data.formation_name)
 
 	# Spawn 11 Home Players (Index 9 is the primary striker, linked to $Player for full v0.1 compatibility)
 	for i in range(11):
@@ -106,11 +154,14 @@ func _setup_teams_and_players() -> void:
 			p_node.name = "HomePlayer_%d" % (i + 1)
 			teams_root.add_child(p_node)
 
-		var home_pos := offsets[i]
+		var home_pos := home_offsets[i]
 		var p_data := home_team_data.squad[i]
 		var jersey := home_team_data.gk_color if p_data.role == "GK" else home_team_data.primary_color
 		p_node.ball_ref = ball
 		p_node.match_context = self
+		if pitch != null:
+			p_node.pitch_half_length = pitch.pitch_length * 0.5
+			p_node.pitch_half_width = pitch.pitch_width * 0.5
 		p_node.setup_from_data(
 			p_data,
 			"Home",
@@ -119,7 +170,7 @@ func _setup_teams_and_players() -> void:
 			home_team_data.shorts_color,
 			home_team_data.socks_color
 		)
-		p_node.global_position = home_pos + Vector3(0.0, 0.05, 0.0)
+		p_node.global_position = home_pos + Vector3(0.0, 0.02, 0.0)
 		home_players.append(p_node)
 
 	# Spawn 11 Away Players (mirrored X formation, distinct Away kit colors)
@@ -128,12 +179,15 @@ func _setup_teams_and_players() -> void:
 		a_node.name = "AwayPlayer_%d" % (i + 1)
 		teams_root.add_child(a_node)
 
-		var base_off := offsets[i]
+		var base_off := away_offsets[i]
 		var away_pos := Vector3(-base_off.x, 0.0, -base_off.z)
 		var a_data := away_team_data.squad[i]
 		var jersey := Color(0.92, 0.55, 0.12) if a_data.role == "GK" else away_team_data.primary_color
 		a_node.ball_ref = ball
 		a_node.match_context = self
+		if pitch != null:
+			a_node.pitch_half_length = pitch.pitch_length * 0.5
+			a_node.pitch_half_width = pitch.pitch_width * 0.5
 		a_node.setup_from_data(
 			a_data,
 			"Away",
@@ -142,40 +196,140 @@ func _setup_teams_and_players() -> void:
 			away_team_data.shorts_color,
 			away_team_data.socks_color
 		)
-		a_node.global_position = away_pos + Vector3(0.0, 0.05, 0.0)
+		a_node.global_position = away_pos + Vector3(0.0, 0.02, 0.0)
 		away_players.append(a_node)
 
-	# Set primary striker (#9, $Player) as initial human-controlled player
-	set_active_human_player(player)
+	set_active_human_player(home_players[9])
 
 
+func get_match_state_name(st: MatchState = match_state) -> String:
+	match st:
+		MatchState.PLAYING:
+			return "PLAYING"
+		MatchState.THROW_IN:
+			return "THROW_IN"
+		MatchState.CORNER:
+			return "CORNER"
+		MatchState.GOAL_KICK:
+			return "GOAL_KICK"
+		MatchState.KICK_OFF:
+			return "KICK_OFF"
+		MatchState.HALF_TIME:
+			return "HALF_TIME"
+		MatchState.FULL_TIME:
+			return "FULL_TIME"
+	return "UNKNOWN"
+
+
+func _transition_to_state(new_state: MatchState, reason_msg: String = "") -> void:
+	match_state = new_state
+	if not reason_msg.is_empty():
+		last_event_message = reason_msg
+		match_event_triggered.emit(last_event_message)
+	match_state_changed.emit(int(match_state), get_match_state_name(match_state))
+	_update_hud()
+
+
+# ==============================================================================
+# PART 1.4 – RELIABLE PLAYER SWITCHING (Q = Next Suitable, Tab = Closest to Ball)
+# ==============================================================================
 func set_active_human_player(new_active: Player) -> void:
 	if new_active == null:
 		return
 	for hp in home_players:
-		hp.set_human_controlled(hp == new_active)
+		if hp != null:
+			hp.set_human_controlled(hp == new_active)
 	active_player = new_active
 	player = new_active
 	if camera != null:
 		camera.target = active_player
+	_update_hud()
 
 
-func switch_to_closest_home_player() -> Player:
+func switch_to_closest_home_player(exclude_current: bool = true) -> Player:
+	# Tab (or default switch): selects the closest outfield teammate to the ball.
+	# If the currently controlled player is already closest and exclude_current is true,
+	# selects the second-closest outfield teammate so pressing Tab/Q ALWAYS visibly switches!
 	if ball == null or home_players.is_empty():
 		return active_player
-	var best_p: Player = active_player
-	var best_dist := 99999.0
+
+	var candidates: Array[Player] = []
 	for hp in home_players:
-		if hp.role == "GK" and home_players.size() > 1:
-			continue
-		var d := hp.global_position.distance_to(ball.global_position)
-		if hp == active_player:
-			d += 0.5 # Slight bias so pressing Q switches to the next closest teammate
-		if d < best_dist:
-			best_dist = d
-			best_p = hp
-	set_active_human_player(best_p)
-	return best_p
+		if hp != null and hp.role != "GK":
+			candidates.append(hp)
+	if candidates.is_empty():
+		return active_player
+
+	var b_pos := Vector2(ball.global_position.x, ball.global_position.z)
+	candidates.sort_custom(func(a: Player, b: Player) -> bool:
+		var da := Vector2(a.global_position.x, a.global_position.z).distance_to(b_pos)
+		var db := Vector2(b.global_position.x, b.global_position.z).distance_to(b_pos)
+		return da < db
+	)
+
+	var chosen := candidates[0]
+	if exclude_current and chosen == active_player and candidates.size() > 1:
+		chosen = candidates[1]
+
+	set_active_human_player(chosen)
+	return chosen
+
+
+func switch_to_next_suitable_home_player() -> Player:
+	# Q key: cycles through the 3 most ball-relevant outfield teammates in deterministic order
+	if ball == null or home_players.is_empty():
+		return active_player
+
+	var candidates: Array[Player] = []
+	for hp in home_players:
+		if hp != null and hp.role != "GK":
+			candidates.append(hp)
+	if candidates.is_empty():
+		return active_player
+
+	var b_pos := Vector2(ball.global_position.x, ball.global_position.z)
+	candidates.sort_custom(func(a: Player, b: Player) -> bool:
+		var da := Vector2(a.global_position.x, a.global_position.z).distance_to(b_pos)
+		var db := Vector2(b.global_position.x, b.global_position.z).distance_to(b_pos)
+		return da < db
+	)
+
+	var pool_size := mini(4, candidates.size())
+	var current_idx_in_pool := -1
+	for i in range(pool_size):
+		if candidates[i] == active_player:
+			current_idx_in_pool = i
+			break
+
+	var next_idx := (current_idx_in_pool + 1) % pool_size
+	var chosen := candidates[next_idx]
+	if chosen == active_player and candidates.size() > 1:
+		chosen = candidates[1]
+
+	set_active_human_player(chosen)
+	return chosen
+
+
+func _input(event: InputEvent) -> void:
+	# Handle Q / Tab / ESC at root _input level so GUI focus on HUD never swallows Tab or Q!
+	if event is InputEventKey and event.pressed and not event.echo:
+		var now_ms := Time.get_ticks_msec()
+		if event.keycode == KEY_TAB:
+			if career_menu == null or not career_menu.visible:
+				if now_ms - last_switch_msec > 60:
+					last_switch_msec = now_ms
+					switch_to_closest_home_player(true)
+				get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_Q:
+			if career_menu == null or not career_menu.visible:
+				if now_ms - last_switch_msec > 60:
+					last_switch_msec = now_ms
+					switch_to_next_suitable_home_player()
+				get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE or event.keycode == KEY_M:
+			if career_menu != null:
+				career_menu.visible = not career_menu.visible
+				get_viewport().set_input_as_handled()
 
 
 func find_best_pass_target(passer: Player) -> Player:
@@ -222,6 +376,9 @@ func is_closest_chaser(candidate: Player) -> bool:
 	return closest == candidate
 
 
+# ==============================================================================
+# PART 1.2 – MATCH STATE MACHINE (PLAYING, THROW_IN, CORNER, GOAL_KICK, KICK_OFF, HALF_TIME, FULL_TIME)
+# ==============================================================================
 func _physics_process(delta: float) -> void:
 	if goal_reset_cooldown > 0.0:
 		goal_reset_cooldown -= delta
@@ -229,104 +386,316 @@ func _physics_process(delta: float) -> void:
 	if career_menu != null and career_menu.visible:
 		return
 
-	if not is_match_finished:
-		var prev_minute := match_minute
-		match_minute += delta * match_speed_minutes_per_sec
+	match match_state:
+		MatchState.PLAYING:
+			_process_playing_state(delta)
+		MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.KICK_OFF, MatchState.HALF_TIME:
+			_process_set_piece_state(delta)
+		MatchState.FULL_TIME:
+			pass
 
-		# Half-time check at 45:00
-		if current_half == 1 and prev_minute < 45.0 and match_minute >= 45.0:
-			current_half = 2
-			match_minute = 45.0
-			last_event_message = "Halbzeit! Seitenwechsel & Anstoß 2. Halbzeit"
-			match_event_triggered.emit(last_event_message)
-			half_time_reached.emit()
-			reset_positions()
 
-		# Full-time check at 90:00
-		elif current_half == 2 and match_minute >= 90.0:
-			match_minute = 90.0
-			is_match_finished = true
-			last_event_message = "Abpfiff! Endstand %s %d : %d %s" % [
-				home_team_data.short_name, score_home, score_away, away_team_data.short_name
-			]
+func _process_playing_state(delta: float) -> void:
+	if is_match_finished:
+		return
+
+	var prev_minute := match_minute
+	match_minute += delta * match_speed_minutes_per_sec
+
+	# Half-time check at 45:00
+	if current_half == 1 and prev_minute < 45.0 and match_minute >= 45.0:
+		current_half = 2
+		match_minute = 45.0
+		_start_half_time_transition()
+		return
+
+	# Full-time check at 90:00
+	if current_half == 2 and match_minute >= 90.0:
+		match_minute = 90.0
+		is_match_finished = true
+		var end_msg := "Abpfiff! Endstand %s %d : %d %s" % [
+			home_team_data.short_name, score_home, score_away, away_team_data.short_name
+		]
+		if not is_friendly_match:
 			career.record_user_match_and_simulate_rest(score_home, score_away)
-			match_event_triggered.emit(last_event_message)
-			full_time_reached.emit(score_home, score_away)
+		_transition_to_state(MatchState.FULL_TIME, end_msg)
+		full_time_reached.emit(score_home, score_away)
+		return
 
-		_check_out_of_bounds_rules()
-		_update_hud()
+	_check_out_of_bounds_rules()
+	_update_hud()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_Q or event.keycode == KEY_TAB:
-			switch_to_closest_home_player()
-			_update_hud()
-		elif event.keycode == KEY_ESCAPE or event.keycode == KEY_M:
-			if career_menu != null:
-				career_menu.visible = not career_menu.visible
+func _process_set_piece_state(delta: float) -> void:
+	set_piece_timer -= delta
+	if set_piece_timer > 0.0:
+		return
+
+	if match_state == MatchState.HALF_TIME:
+		# Transition from HALF_TIME pause to 2nd half KICK_OFF -> PLAYING
+		reset_positions("Away")
+		_transition_to_state(MatchState.PLAYING, "Anstoß 2. Halbzeit!")
+		return
+
+	# Execute the Throw-In, Corner, Goal Kick, or Kick-Off pass into play
+	_execute_set_piece_restart()
+
+
+func _start_half_time_transition() -> void:
+	set_piece_timer = 0.65
+	reset_positions("Away")
+	_transition_to_state(MatchState.HALF_TIME, "Halbzeit! Seitenwechsel & Anstoß 2. Halbzeit")
+	half_time_reached.emit()
 
 
 func _check_out_of_bounds_rules() -> void:
-	if ball == null or pitch == null or goal_reset_cooldown > 0.0:
+	if ball == null or pitch == null or goal_reset_cooldown > 0.0 or match_state != MatchState.PLAYING:
 		return
 
 	var bx := ball.global_position.x
 	var bz := ball.global_position.z
 	var half_l := pitch.pitch_length * 0.5
 	var half_w := pitch.pitch_width * 0.5
+	var ball_r := ball.radius
 
-	# 1. Sideline Throw-In (Einwurf)
-	if absf(bz) > half_w + 0.35:
-		var throw_z := clampf(bz, -half_w + 0.4, half_w - 0.4)
-		var throw_x := clampf(bx, -half_l + 1.0, half_l - 1.0)
-		goal_reset_cooldown = 0.5
-		ball.reset_ball(Vector3(throw_x, 0.4, throw_z))
-		last_event_message = "Einwurf bei %.0f m!" % throw_x
-		match_event_triggered.emit(last_event_message)
+	# 1. Sideline Out -> THROW_IN (when ball completely crosses Z = +-half_w)
+	if absf(bz) > half_w + ball_r:
+		var last_team := ball.last_touch_team if not ball.last_touch_team.is_empty() else "Home"
+		var awarded_team := "Away" if last_team == "Home" else "Home"
+		var side_sign := 1.0 if bz >= 0.0 else -1.0
+		var throw_x := clampf(bx, -half_l + 1.5, half_l - 1.5)
+		var throw_spot := Vector3(throw_x, 0.35, side_sign * (half_w - 0.15))
+		_setup_set_piece(MatchState.THROW_IN, awarded_team, throw_spot)
 		return
 
-	# 2. Goal Line Out (Corner Kick / Goal Kick) when outside goal mouth
-	if absf(bx) > half_l + 0.35 and absf(bz) > pitch.goal_width * 0.5 + 0.15:
-		goal_reset_cooldown = 0.5
-		var corner_z := (half_w - 0.8) * (1.0 if bz >= 0.0 else -1.0)
+	# 2. Goal Line Out (outside the goalposts) -> CORNER or GOAL_KICK
+	if absf(bx) > half_l + ball_r and absf(bz) > pitch.goal_width * 0.5 + 0.12:
+		var last_team := ball.last_touch_team if not ball.last_touch_team.is_empty() else "Home"
+		var z_sign := 1.0 if bz >= 0.0 else -1.0
 		if bx > half_l:
-			if ball.last_touch_team == "Away":
-				# Corner for Home
-				ball.reset_ball(Vector3(half_l - 0.8, 0.4, corner_z))
-				last_event_message = "Eckball für %s!" % home_team_data.short_name
+			# Right goal line (defended by Away)
+			if last_team == "Away":
+				var corner_spot := Vector3(half_l - 0.35, 0.35, z_sign * (half_w - 0.35))
+				_setup_set_piece(MatchState.CORNER, "Home", corner_spot)
 			else:
-				# Goal Kick for Away
-				ball.reset_ball(Vector3(half_l - 5.5, 0.4, 0.0))
-				last_event_message = "Abstoß für %s!" % away_team_data.short_name
+				var gk_spot := Vector3(half_l - 5.2, 0.35, 0.0)
+				_setup_set_piece(MatchState.GOAL_KICK, "Away", gk_spot)
 		else:
-			if ball.last_touch_team == "Home":
-				# Corner for Away
-				ball.reset_ball(Vector3(-half_l + 0.8, 0.4, corner_z))
-				last_event_message = "Eckball für %s!" % away_team_data.short_name
+			# Left goal line (defended by Home)
+			if last_team == "Home":
+				var corner_spot := Vector3(-half_l + 0.35, 0.35, z_sign * (half_w - 0.35))
+				_setup_set_piece(MatchState.CORNER, "Away", corner_spot)
 			else:
-				# Goal Kick for Home
-				ball.reset_ball(Vector3(-half_l + 5.5, 0.4, 0.0))
-				last_event_message = "Abstoß für %s!" % home_team_data.short_name
-		match_event_triggered.emit(last_event_message)
+				var gk_spot := Vector3(-half_l + 5.2, 0.35, 0.0)
+				_setup_set_piece(MatchState.GOAL_KICK, "Home", gk_spot)
+
+
+func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Vector3) -> void:
+	goal_reset_cooldown = 0.45
+	set_piece_team = awarded_team
+	set_piece_spot = ball_spot
+	set_piece_timer = 0.35 # Short tactical pause to position players before throwing/kicking in
+
+	# Stop & place the ball at the exact restart spot
+	ball.reset_ball(ball_spot)
+
+	var team_list := home_players if awarded_team == "Home" else away_players
+	var opp_list := away_players if awarded_team == "Home" else home_players
+	var team_label := home_team_data.short_name if awarded_team == "Home" else away_team_data.short_name
+
+	# Clear any previous set-piece out-of-bounds allowance
+	for p in home_players:
+		if p != null:
+			p.allow_out_of_bounds_for_set_piece = false
+			p.velocity = Vector3.ZERO
+	for p in away_players:
+		if p != null:
+			p.allow_out_of_bounds_for_set_piece = false
+			p.velocity = Vector3.ZERO
+
+	# Select the taker & receiver
+	set_piece_taker = null
+	set_piece_receiver = null
+
+	if new_state == MatchState.GOAL_KICK:
+		set_piece_taker = team_list[0] # Goalkeeper takes goal kick
+	else:
+		# Closest outfield player on awarded team takes the throw-in / corner
+		var best_d := 99999.0
+		for p in team_list:
+			if p == null or p.role == "GK":
+				continue
+			var d := Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(ball_spot.x, ball_spot.z))
+			if d < best_d:
+				best_d = d
+				set_piece_taker = p
+
+	if set_piece_taker == null and not team_list.is_empty():
+		set_piece_taker = team_list[0]
+
+	# Find a nearby outfield teammate inside the pitch to receive the pass/throw-in
+	var best_rec_d := 99999.0
+	for p in team_list:
+		if p == null or p == set_piece_taker or p.role == "GK":
+			continue
+		var d := Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(ball_spot.x, ball_spot.z))
+		if d < best_rec_d:
+			best_rec_d = d
+			set_piece_receiver = p
+
+	# Position taker right behind the ball (slightly on/outside the touchline for throw-in)
+	var inward_dir := (Vector3(0.0, 0.0, 0.0) - Vector3(ball_spot.x, 0.0, ball_spot.z)).normalized()
+	if new_state == MatchState.THROW_IN:
+		var side_sign := 1.0 if ball_spot.z >= 0.0 else -1.0
+		inward_dir = Vector3(0.0, 0.0, -side_sign)
+		if set_piece_taker != null:
+			set_piece_taker.allow_out_of_bounds_for_set_piece = true
+			set_piece_taker.global_position = Vector3(ball_spot.x, 0.02, side_sign * (pitch.pitch_width * 0.5 + 0.35))
+			set_piece_taker.facing_direction = inward_dir
+			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
+		if set_piece_receiver != null:
+			var rec_x := clampf(ball_spot.x + (2.5 if awarded_team == "Home" else -2.5), -26.0, 26.0)
+			var rec_z := side_sign * (pitch.pitch_width * 0.5 - 6.5)
+			set_piece_receiver.global_position = Vector3(rec_x, 0.02, rec_z)
+	elif new_state == MatchState.CORNER:
+		if set_piece_taker != null:
+			set_piece_taker.allow_out_of_bounds_for_set_piece = true
+			set_piece_taker.global_position = Vector3(ball_spot.x, 0.02, ball_spot.z)
+			set_piece_taker.facing_direction = inward_dir
+			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
+		if set_piece_receiver != null:
+			var att_x := (pitch.pitch_length * 0.5 - 9.0) * (1.0 if ball_spot.x > 0.0 else -1.0)
+			set_piece_receiver.global_position = Vector3(att_x, 0.02, clampf(ball_spot.z * 0.35, -6.0, 6.0))
+	elif new_state == MatchState.GOAL_KICK:
+		var fwd_x := 1.0 if awarded_team == "Home" else -1.0
+		inward_dir = Vector3(fwd_x, 0.0, 0.0)
+		if set_piece_taker != null:
+			set_piece_taker.global_position = Vector3(ball_spot.x - fwd_x * 0.8, 0.02, 0.0)
+			set_piece_taker.facing_direction = inward_dir
+			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
+		if set_piece_receiver != null:
+			set_piece_receiver.global_position = Vector3(ball_spot.x + fwd_x * 9.0, 0.02, -6.0)
+
+	# Push opponents at least 5m away from the set-piece spot so they don't immediately block it
+	for op in opp_list:
+		if op == null or op.role == "GK":
+			continue
+		var d_op := Vector2(op.global_position.x, op.global_position.z).distance_to(Vector2(ball_spot.x, ball_spot.z))
+		if d_op < 5.0:
+			var push_to_center := (Vector3.ZERO - op.global_position).normalized()
+			op.global_position = Vector3(
+				clampf(op.global_position.x + push_to_center.x * 5.5, -27.0, 27.0),
+				0.02,
+				clampf(op.global_position.z + push_to_center.z * 5.5, -17.0, 17.0)
+			)
+
+	# If Home team is awarded the set piece, switch active human control to the receiver (or taker)
+	if awarded_team == "Home" and set_piece_receiver != null:
+		set_active_human_player(set_piece_receiver)
+
+	var msg := ""
+	match new_state:
+		MatchState.THROW_IN:
+			msg = "Einwurf für %s bei %.0f m!" % [team_label, ball_spot.x]
+		MatchState.CORNER:
+			msg = "Eckball für %s!" % team_label
+		MatchState.GOAL_KICK:
+			msg = "Abstoß für %s!" % team_label
+		MatchState.KICK_OFF:
+			msg = "Anstoß für %s!" % team_label
+
+	_transition_to_state(new_state, msg)
+
+
+func _execute_set_piece_restart() -> void:
+	if ball == null:
+		_transition_to_state(MatchState.PLAYING)
+		return
+
+	var target_pos := Vector3.ZERO
+	if set_piece_receiver != null:
+		target_pos = set_piece_receiver.global_position
+	else:
+		var fwd_x := 1.0 if set_piece_team == "Home" else -1.0
+		target_pos = Vector3(clampf(set_piece_spot.x + fwd_x * 8.0, -24.0, 24.0), 0.0, 0.0)
+
+	var dir := (target_pos - ball.global_position)
+	dir.y = 0.0
+	if dir.length_squared() < 0.01:
+		dir = Vector3(1.0 if set_piece_team == "Home" else -1.0, 0.0, 0.0)
+	dir = dir.normalized()
+
+	var power := 5.6
+	var lift := 0.25
+	if match_state == MatchState.CORNER:
+		power = 7.8
+		lift = 1.4
+	elif match_state == MatchState.GOAL_KICK:
+		power = 7.2
+		lift = 1.1
+
+	# Place ball slightly inside the line so it doesn't re-trigger out-of-bounds
+	var safe_spot := Vector3(
+		clampf(ball.global_position.x, -pitch.pitch_length * 0.5 + 0.45, pitch.pitch_length * 0.5 - 0.45),
+		0.35,
+		clampf(ball.global_position.z, -pitch.pitch_width * 0.5 + 0.45, pitch.pitch_width * 0.5 - 0.45)
+	)
+	ball.reset_ball(safe_spot)
+	ball.last_touch_team = set_piece_team
+	ball.last_touch_player = set_piece_taker
+	ball.kick(dir, power, lift)
+
+	if set_piece_taker != null:
+		set_piece_taker.allow_out_of_bounds_for_set_piece = false
+		if set_piece_taker.visual != null:
+			set_piece_taker.visual.trigger_pass_anim()
+		# Step taker back onto the pitch
+		set_piece_taker.global_position = Vector3(
+			clampf(set_piece_taker.global_position.x, -pitch.pitch_length * 0.5 + 0.5, pitch.pitch_length * 0.5 - 0.5),
+			0.02,
+			clampf(set_piece_taker.global_position.z, -pitch.pitch_width * 0.5 + 0.5, pitch.pitch_width * 0.5 - 0.5)
+		)
+
+	goal_reset_cooldown = 0.45
+	_transition_to_state(MatchState.PLAYING)
 
 
 func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
-	if goal_reset_cooldown > 0.0:
+	if goal_reset_cooldown > 0.0 or match_state == MatchState.FULL_TIME:
 		return
-	goal_reset_cooldown = 0.5
+	goal_reset_cooldown = 0.55
+	var concede_team := "Away" if scoring_team == "Home" else "Home"
 	if scoring_team == "Home":
 		score_home += 1
 		last_event_message = "TOR für %s! (%d')" % [home_team_data.short_name if home_team_data else "HOME", int(match_minute)]
 	else:
 		score_away += 1
 		last_event_message = "TOR für %s! (%d')" % [away_team_data.short_name if away_team_data else "AWAY", int(match_minute)]
-	match_event_triggered.emit(last_event_message)
-	_update_hud()
-	reset_positions()
+
+	reset_positions(concede_team)
+	_transition_to_state(MatchState.KICK_OFF, last_event_message)
+	set_piece_team = concede_team
+	set_piece_spot = Vector3(0.0, 0.45, 0.0)
+	set_piece_timer = 0.20
+	# After 0.20s KICK_OFF state transitions automatically to PLAYING
+
+
+func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
+	is_friendly_match = true
+	score_home = 0
+	score_away = 0
+	match_minute = 0.0
+	current_half = 1
+	is_match_finished = false
+	home_team_data = career.clubs[clampi(home_idx, 0, career.clubs.size() - 1)]
+	away_team_data = career.clubs[clampi(away_idx, 0, career.clubs.size() - 1)]
+	_apply_team_lineups_to_pitch()
+	reset_positions("Home")
+	_transition_to_state(MatchState.PLAYING, "Freundschaftsspiel: %s vs %s" % [home_team_data.short_name, away_team_data.short_name])
 
 
 func _on_start_career_match() -> void:
+	is_friendly_match = false
 	score_home = 0
 	score_away = 0
 	match_minute = 0.0
@@ -334,23 +703,27 @@ func _on_start_career_match() -> void:
 	is_match_finished = false
 	home_team_data = career.get_user_club()
 	away_team_data = career.get_next_opponent_club()
+	_apply_team_lineups_to_pitch()
+	reset_positions("Home")
+	_transition_to_state(MatchState.PLAYING, "Spieltag %d: %s vs %s" % [career.current_matchday, home_team_data.short_name, away_team_data.short_name])
 
-	# Refresh player data & kits for the selected clubs
+
+func _apply_team_lineups_to_pitch() -> void:
+	var home_offsets := TeamData.get_formation_offsets(home_team_data.formation_name)
+	var away_offsets := TeamData.get_formation_offsets(away_team_data.formation_name)
+
 	for i in range(mini(11, home_players.size())):
 		var hp := home_players[i]
 		var pd := home_team_data.squad[i]
 		var j_col := home_team_data.gk_color if pd.role == "GK" else home_team_data.primary_color
-		hp.setup_from_data(pd, "Home", hp.home_position, j_col, home_team_data.shorts_color, home_team_data.socks_color)
+		hp.setup_from_data(pd, "Home", home_offsets[i], j_col, home_team_data.shorts_color, home_team_data.socks_color)
 
 	for i in range(mini(11, away_players.size())):
 		var ap := away_players[i]
 		var ad := away_team_data.squad[i]
+		var away_pos := Vector3(-away_offsets[i].x, 0.0, -away_offsets[i].z)
 		var j_col := Color(0.92, 0.55, 0.12) if ad.role == "GK" else away_team_data.primary_color
-		ap.setup_from_data(ad, "Away", ap.home_position, j_col, away_team_data.shorts_color, away_team_data.socks_color)
-
-	last_event_message = "Spieltag %d: %s vs %s" % [career.current_matchday - 1, home_team_data.short_name, away_team_data.short_name]
-	reset_positions()
-	_update_hud()
+		ap.setup_from_data(ad, "Away", away_pos, j_col, away_team_data.shorts_color, away_team_data.socks_color)
 
 
 func _on_quick_sim_career_match() -> void:
@@ -376,29 +749,35 @@ func _update_hud() -> void:
 				active_player.player_data.player_name,
 				int(active_player.current_stamina)
 			]
-		score_label.text = "OpenFootball3D v1.0 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) | Aktiv: %s | %s" % [
-			h_name, score_home, score_away, a_name, int(match_minute), current_half, active_str, last_event_message
+		var state_tag := get_match_state_name(match_state)
+		score_label.text = "OpenFootball3D v1.1 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
+			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
 
 
-func reset_positions() -> void:
+func reset_positions(kickoff_team: String = "Home") -> void:
 	if ball != null:
-		ball.reset_ball(Vector3(0.0, 0.5, 0.0))
+		ball.reset_ball(Vector3(0.0, 0.45, 0.0))
+		ball.last_touch_team = kickoff_team
 
 	for hp in home_players:
 		if hp != null:
-			hp.global_position = hp.home_position + Vector3(0.0, 0.05, 0.0)
+			hp.allow_out_of_bounds_for_set_piece = false
+			hp.is_jumping = false
+			hp.global_position = hp.home_position + Vector3(0.0, 0.02, 0.0)
 			hp.velocity = Vector3.ZERO
 			hp.facing_direction = Vector3(1.0, 0.0, 0.0)
 
 	for ap in away_players:
 		if ap != null:
-			ap.global_position = ap.home_position + Vector3(0.0, 0.05, 0.0)
+			ap.allow_out_of_bounds_for_set_piece = false
+			ap.is_jumping = false
+			ap.global_position = ap.home_position + Vector3(0.0, 0.02, 0.0)
 			ap.velocity = Vector3.ZERO
 			ap.facing_direction = Vector3(-1.0, 0.0, 0.0)
 
 	if active_player != null:
-		active_player.global_position = Vector3(-2.0, 0.05, 0.0)
+		active_player.global_position = Vector3(-2.0, 0.02, 0.0)
 		active_player.velocity = Vector3.ZERO
 		active_player.facing_direction = Vector3(1.0, 0.0, 0.0)
