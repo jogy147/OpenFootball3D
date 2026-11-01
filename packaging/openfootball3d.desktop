@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OpenFootball3D
+GenericName=3D Football Game
+GenericName[de]=3D-Fußballspiel
+Comment=3D Football Simulation with Career Mode (Compatibility Renderer)
+Comment[de]=3D-Fußballsimulation mit Karrieremodus (Optimiert für Intel/AMD Grafik)
+Exec=/usr/bin/openfootball3d
+Icon=openfootball3d
+Terminal=false
+Categories=Game;SportsGame;
+Keywords=football;soccer;fussball;3d;career;sport;
+StartupNotify=true
+StartupWMClass=OpenFootball3D

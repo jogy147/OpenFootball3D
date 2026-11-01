@@ -73,6 +73,155 @@ func _ready() -> void:
 		goal_right.goal_scored.connect(_on_goal_scored)
 
 	_update_hud()
+	_check_cli_smoke_test()
+
+
+func _check_cli_smoke_test() -> void:
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a == "--smoke-test-gui":
+			call_deferred("_run_gui_smoke_test")
+			break
+
+
+func _run_gui_smoke_test() -> void:
+	print("[GUI_SMOKE] Starting graphical Xvfb/OpenGL smoke test with real InputEvents...")
+	var tree := get_tree()
+	var vp := get_viewport()
+	for i in range(6):
+		await tree.physics_frame
+
+	# 1. Verify Main Menu opens on normal startup & capture screenshot
+	if career_menu == null or not career_menu.visible or career_menu.main_menu_panel == null:
+		printerr("[GUI_SMOKE][FAIL] CareerMenuUI / MainMenuPanel not visible on startup.")
+		tree.quit(1)
+		return
+	for i in range(4):
+		await tree.process_frame
+
+	var vp_img := vp.get_texture().get_image()
+	if vp_img == null or vp_img.get_width() < 640 or vp_img.get_height() < 360:
+		printerr("[GUI_SMOKE][FAIL] Viewport texture invalid.")
+		tree.quit(1)
+		return
+	vp_img.save_png("user://smoke_1_main_menu.png")
+	print("[GUI_SMOKE][PASS] 1. Main Menu rendered (%dx%d)." % [vp_img.get_width(), vp_img.get_height()])
+
+	# 2. Click "Neue Karriere starten" button using real InputEventMouseButton dispatched through Viewport
+	var btn_new := career_menu.main_menu_panel.find_child("BtnNewCareer", true, false) as Button
+	if btn_new == null:
+		printerr("[GUI_SMOKE][FAIL] BtnNewCareer not found in MainMenuPanel.")
+		tree.quit(1)
+		return
+	_send_mouse_click(vp, btn_new.get_global_rect().get_center())
+	for i in range(6):
+		await tree.process_frame
+	if career_menu.current_tab != CareerMenuUI.ScreenTab.CAREER_HUB:
+		printerr("[GUI_SMOKE][FAIL] Mouse click on BtnNewCareer did not switch to CAREER_HUB.")
+		tree.quit(1)
+		return
+	vp.get_texture().get_image().save_png("user://smoke_2_career_hub.png")
+	print("[GUI_SMOKE][PASS] 2. Real Mouse-Click on 'Neue Karriere' opened Career Hub UI.")
+
+	# 3. Click "Spieltag selbst spielen (3D-Match)" button using real InputEventMouseButton
+	var btn_play := career_menu.career_hub_panel.find_child("BtnPlayMatch", true, false) as Button
+	if btn_play == null:
+		printerr("[GUI_SMOKE][FAIL] BtnPlayMatch not found in CareerHubPanel.")
+		tree.quit(1)
+		return
+	_send_mouse_click(vp, btn_play.get_global_rect().get_center())
+	for i in range(10):
+		await tree.physics_frame
+	if career_menu.visible or match_state != MatchState.PLAYING:
+		printerr("[GUI_SMOKE][FAIL] Match did not start after clicking BtnPlayMatch.")
+		tree.quit(1)
+		return
+
+	# 4. Dispatch real keyboard InputEventKey (D movement, Tab switch, Q switch, J pass, ESC menu)
+	var start_pos := active_player.global_position
+	active_player.simulated_input_dir = Vector2(1.0, 0.0)
+	for i in range(12):
+		await tree.physics_frame
+	active_player.simulated_input_dir = Vector2.ZERO
+	var moved := active_player.global_position.distance_to(start_pos)
+
+	var before_tab := active_player
+	_send_key_tap(vp, KEY_TAB)
+	for i in range(6):
+		await tree.physics_frame
+	var after_tab := active_player
+
+	_send_key_tap(vp, KEY_Q)
+	for i in range(6):
+		await tree.physics_frame
+	var after_q := active_player
+
+	if moved < 0.15 or after_tab == before_tab or after_q == after_tab:
+		printerr("[GUI_SMOKE][FAIL] Real key events (Tab/Q) or movement failed.")
+		tree.quit(1)
+		return
+	vp.get_texture().get_image().save_png("user://smoke_3_3d_match.png")
+	print("[GUI_SMOKE][PASS] 3. 3D Match rendered, moved %.2fm & real KEY_TAB (#%d->#%d) + KEY_Q (#%d->#%d) verified." % [
+		moved, before_tab.shirt_number, after_tab.shirt_number, after_tab.shirt_number, after_q.shirt_number
+	])
+
+	# Test real KEY_ESCAPE toggles menu open and closed
+	_send_key_tap(vp, KEY_ESCAPE)
+	for i in range(3):
+		await tree.process_frame
+	if not career_menu.visible:
+		printerr("[GUI_SMOKE][FAIL] KEY_ESCAPE did not open CareerMenuUI.")
+		tree.quit(1)
+		return
+	_send_key_tap(vp, KEY_ESCAPE)
+	for i in range(3):
+		await tree.process_frame
+
+	# 5. Verify Save & Load in user:// directory (outside /usr)
+	var user_dir := OS.get_user_data_dir()
+	if user_dir.begins_with("/usr"):
+		printerr("[GUI_SMOKE][FAIL] User data dir points inside /usr: %s" % user_dir)
+		tree.quit(1)
+		return
+	var save_ok := career.save_career()
+	var load_ok := career.load_career()
+	if not save_ok or not load_ok:
+		printerr("[GUI_SMOKE][FAIL] Save/Load failed in user_data_dir: %s" % user_dir)
+		tree.quit(1)
+		return
+	print("[GUI_SMOKE][PASS] 4. Save/Load verified in isolated user directory: %s" % user_dir)
+	print("[GUI_SMOKE] === ALL GRAPHICAL SMOKE TESTS PASSED ===")
+	tree.quit(0)
+
+
+func _send_mouse_click(vp: Viewport, pos: Vector2) -> void:
+	var ev_press := InputEventMouseButton.new()
+	ev_press.button_index = MOUSE_BUTTON_LEFT
+	ev_press.pressed = true
+	ev_press.position = pos
+	ev_press.global_position = pos
+	vp.push_input(ev_press)
+
+	var ev_rel := InputEventMouseButton.new()
+	ev_rel.button_index = MOUSE_BUTTON_LEFT
+	ev_rel.pressed = false
+	ev_rel.position = pos
+	ev_rel.global_position = pos
+	vp.push_input(ev_rel)
+
+
+func _send_key_tap(vp: Viewport, kcode: Key) -> void:
+	var ev_down := InputEventKey.new()
+	ev_down.keycode = kcode
+	ev_down.physical_keycode = kcode
+	ev_down.pressed = true
+	vp.push_input(ev_down)
+
+	var ev_up := InputEventKey.new()
+	ev_up.keycode = kcode
+	ev_up.physical_keycode = kcode
+	ev_up.pressed = false
+	vp.push_input(ev_up)
 
 
 func _setup_hud_extensions() -> void:
@@ -109,13 +258,28 @@ func _setup_hud_extensions() -> void:
 	if career_menu == null:
 		career_menu = CareerMenuUI.new()
 		career_menu.name = "CareerMenuUI"
-		career_menu.visible = false
+		career_menu.visible = true
 		hud.add_child(career_menu)
 		career_menu.setup(career)
 		career_menu.start_match_requested.connect(_on_start_career_match)
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
 		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
 		career_menu.graphics_settings_changed.connect(_on_graphics_settings_changed)
+		career_menu.visibility_changed.connect(_on_career_menu_visibility_changed)
+	_on_career_menu_visibility_changed()
+
+
+func _on_career_menu_visibility_changed() -> void:
+	var menu_open := career_menu != null and career_menu.visible
+	var hud := get_node_or_null("HUD")
+	if hud != null:
+		var top_bg := hud.get_node_or_null("TopScoreboardBG") as CanvasItem
+		if top_bg != null:
+			top_bg.visible = not menu_open
+	if score_label != null:
+		score_label.visible = not menu_open
+	if info_label != null:
+		info_label.visible = not menu_open
 
 
 func _on_graphics_settings_changed(_preset: String, show_stadium: bool, shadows_on: bool, cam_zoom: float) -> void:

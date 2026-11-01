@@ -19,6 +19,13 @@ func _run_all_tests() -> void:
 	for i in range(5):
 		await physics_frame
 
+	# Verify Main Menu opens cleanly by default on startup, then close it to run 3D match tests
+	if main.career_menu == null or not main.career_menu.visible:
+		printerr("[FAIL] Main Menu (CareerMenuUI) should be visible on game startup.")
+		quit(1)
+		return
+	main.career_menu.visible = false
+
 	# --------------------------------------------------------------------------
 	# TEST 1: Pitch, Goals, Net Grid & Visual Proportions
 	# --------------------------------------------------------------------------

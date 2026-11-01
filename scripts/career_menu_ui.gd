@@ -64,12 +64,15 @@ func show_tab(tab: ScreenTab) -> void:
 
 
 func _build_ui() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	custom_minimum_size = Vector2(1280, 720)
+	size = Vector2(1280, 720)
+	z_index = 20
 
 	var bg := ColorRect.new()
 	bg.name = "Background"
-	bg.color = Color(0.05, 0.08, 0.13, 0.95)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.05, 0.08, 0.13, 0.96)
+	bg.custom_minimum_size = Vector2(1280, 720)
+	bg.size = Vector2(1280, 720)
 	add_child(bg)
 
 	_build_main_menu_panel()
@@ -80,7 +83,8 @@ func _build_ui() -> void:
 func _build_main_menu_panel() -> void:
 	main_menu_panel = CenterContainer.new()
 	main_menu_panel.name = "MainMenuPanel"
-	main_menu_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main_menu_panel.custom_minimum_size = Vector2(1280, 720)
+	main_menu_panel.size = Vector2(1280, 720)
 	add_child(main_menu_panel)
 
 	var card := PanelContainer.new()
@@ -195,7 +199,8 @@ func _build_main_menu_panel() -> void:
 func _build_settings_panel() -> void:
 	settings_panel = CenterContainer.new()
 	settings_panel.name = "SettingsPanel"
-	settings_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	settings_panel.custom_minimum_size = Vector2(1280, 720)
+	settings_panel.size = Vector2(1280, 720)
 	add_child(settings_panel)
 
 	var card := PanelContainer.new()
@@ -266,41 +271,47 @@ func _build_settings_panel() -> void:
 func _build_career_hub_panel() -> void:
 	career_hub_panel = MarginContainer.new()
 	career_hub_panel.name = "CareerHubPanel"
-	career_hub_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	career_hub_panel.add_theme_constant_override("margin_left", 24)
-	career_hub_panel.add_theme_constant_override("margin_right", 24)
-	career_hub_panel.add_theme_constant_override("margin_top", 18)
-	career_hub_panel.add_theme_constant_override("margin_bottom", 18)
+	career_hub_panel.custom_minimum_size = Vector2(1280, 720)
+	career_hub_panel.size = Vector2(1280, 720)
+	career_hub_panel.add_theme_constant_override("margin_left", 16)
+	career_hub_panel.add_theme_constant_override("margin_right", 16)
+	career_hub_panel.add_theme_constant_override("margin_top", 14)
+	career_hub_panel.add_theme_constant_override("margin_bottom", 14)
 	add_child(career_hub_panel)
 
 	var root_vbox := VBoxContainer.new()
-	root_vbox.add_theme_constant_override("separation", 10)
+	root_vbox.add_theme_constant_override("separation", 8)
 	career_hub_panel.add_child(root_vbox)
 
-	# Top Bar: Title + Club Selector + Play / Sim / Save / Main Menu Buttons
-	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 12)
-	root_vbox.add_child(top_bar)
+	# Top Bar Row 1: Title + Club Selector
+	var top_bar_1 := HBoxContainer.new()
+	top_bar_1.add_theme_constant_override("separation", 10)
+	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
 	header_label.text = "OPENFOOTBALL 3D v1.1 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_label.add_theme_font_size_override("font_size", 18)
-	top_bar.add_child(header_label)
+	header_label.add_theme_font_size_override("font_size", 16)
+	top_bar_1.add_child(header_label)
 
 	var club_lbl := Label.new()
 	club_lbl.text = "Verein:"
-	top_bar.add_child(club_lbl)
+	top_bar_1.add_child(club_lbl)
 
 	club_selector = OptionButton.new()
-	club_selector.custom_minimum_size = Vector2(175, 34)
+	club_selector.custom_minimum_size = Vector2(180, 32)
 	club_selector.item_selected.connect(_on_club_selected)
-	top_bar.add_child(club_selector)
+	top_bar_1.add_child(club_selector)
+
+	# Top Bar Row 2: Action Buttons (Play, Simulate, Save, Main Menu, Resume)
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 10)
+	root_vbox.add_child(top_bar)
 
 	var btn_play := Button.new()
 	btn_play.name = "BtnPlayMatch"
-	btn_play.text = "Spieltag selbst spielen"
-	btn_play.custom_minimum_size = Vector2(180, 36)
+	btn_play.text = "Spieltag selbst spielen (3D-Match)"
+	btn_play.custom_minimum_size = Vector2(240, 34)
 	btn_play.pressed.connect(func() -> void:
 		visible = false
 		start_match_requested.emit()
@@ -310,7 +321,7 @@ func _build_career_hub_panel() -> void:
 	var btn_sim := Button.new()
 	btn_sim.name = "BtnSimMatch"
 	btn_sim.text = "Spieltag simulieren"
-	btn_sim.custom_minimum_size = Vector2(155, 36)
+	btn_sim.custom_minimum_size = Vector2(170, 34)
 	btn_sim.pressed.connect(func() -> void:
 		quick_sim_match_requested.emit()
 	)
@@ -318,8 +329,8 @@ func _build_career_hub_panel() -> void:
 
 	var btn_save := Button.new()
 	btn_save.name = "BtnSaveCareer"
-	btn_save.text = "Speichern"
-	btn_save.custom_minimum_size = Vector2(95, 36)
+	btn_save.text = "Karriere speichern"
+	btn_save.custom_minimum_size = Vector2(150, 34)
 	btn_save.pressed.connect(func() -> void:
 		if career != null and career.save_career():
 			status_label.text = "Karriere-Spielstand erfolgreich gespeichert!"
@@ -329,7 +340,7 @@ func _build_career_hub_panel() -> void:
 	var btn_main_menu := Button.new()
 	btn_main_menu.name = "BtnToMainMenu"
 	btn_main_menu.text = "Hauptmenü"
-	btn_main_menu.custom_minimum_size = Vector2(105, 36)
+	btn_main_menu.custom_minimum_size = Vector2(120, 34)
 	btn_main_menu.pressed.connect(func() -> void:
 		show_tab(ScreenTab.MAIN_MENU)
 	)
@@ -337,8 +348,8 @@ func _build_career_hub_panel() -> void:
 
 	var btn_resume := Button.new()
 	btn_resume.name = "BtnResume"
-	btn_resume.text = "Feld [ESC]"
-	btn_resume.custom_minimum_size = Vector2(95, 36)
+	btn_resume.text = "Zurück aufs Feld [ESC]"
+	btn_resume.custom_minimum_size = Vector2(170, 34)
 	btn_resume.pressed.connect(func() -> void:
 		visible = false
 	)
@@ -347,18 +358,18 @@ func _build_career_hub_panel() -> void:
 	# 3-Column Content Area: League Standings | Squad, Lineup & Training | Transfer Market
 	var cols := HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", 12)
 	root_vbox.add_child(cols)
 
-	# Column 1: League Table & Schedule
+	# Column 1: League Table & Schedule (360px)
 	var col_league := VBoxContainer.new()
+	col_league.custom_minimum_size = Vector2(360, 0)
 	col_league.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_league.size_flags_stretch_ratio = 1.05
 	cols.add_child(col_league)
 
 	var lbl_standings := Label.new()
-	lbl_standings.text = "LIGA-TABELLE, SPIELPLAN & FINANZEN"
-	lbl_standings.add_theme_font_size_override("font_size", 15)
+	lbl_standings.text = "LIGA-TABELLE & SPIELPLAN"
+	lbl_standings.add_theme_font_size_override("font_size", 14)
 	col_league.add_child(lbl_standings)
 
 	standings_text = RichTextLabel.new()
@@ -366,19 +377,19 @@ func _build_career_hub_panel() -> void:
 	standings_text.bbcode_enabled = false
 	col_league.add_child(standings_text)
 
-	# Column 2: Squad, Lineup Editing (Formation + Swap), Training & Contracts
+	# Column 2: Squad, Lineup Editing (Formation + Swap), Training & Contracts (500px)
 	var col_squad := VBoxContainer.new()
+	col_squad.custom_minimum_size = Vector2(500, 0)
 	col_squad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_squad.size_flags_stretch_ratio = 1.35
 	cols.add_child(col_squad)
 
 	var squad_header_box := HBoxContainer.new()
 	col_squad.add_child(squad_header_box)
 
 	var lbl_squad := Label.new()
-	lbl_squad.text = "KADER & AUFSTELLUNG ([START-11] / [BANK])"
+	lbl_squad.text = "KADER & AUFSTELLUNG"
 	lbl_squad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_squad.add_theme_font_size_override("font_size", 15)
+	lbl_squad.add_theme_font_size_override("font_size", 14)
 	squad_header_box.add_child(lbl_squad)
 
 	var fmt_lbl := Label.new()
@@ -405,18 +416,18 @@ func _build_career_hub_panel() -> void:
 
 	# Lineup & Sell Action Row
 	var lineup_bar := HBoxContainer.new()
-	lineup_bar.add_theme_constant_override("separation", 8)
+	lineup_bar.add_theme_constant_override("separation", 6)
 	col_squad.add_child(lineup_bar)
 
 	var btn_swap := Button.new()
 	btn_swap.name = "BtnSwapLineup"
-	btn_swap.text = "Position tauschen (Start-11 <-> Bank)"
+	btn_swap.text = "Tauschen (Start-11/Bank)"
 	btn_swap.pressed.connect(_on_swap_lineup_pressed)
 	lineup_bar.add_child(btn_swap)
 
 	var btn_sell := Button.new()
 	btn_sell.name = "BtnSellPlayer"
-	btn_sell.text = "Spieler verkaufen (+Budget)"
+	btn_sell.text = "Spieler verkaufen"
 	btn_sell.pressed.connect(_on_sell_player_pressed)
 	lineup_bar.add_child(btn_sell)
 
@@ -427,7 +438,7 @@ func _build_career_hub_panel() -> void:
 
 	# Training Row
 	var train_bar := HBoxContainer.new()
-	train_bar.add_theme_constant_override("separation", 8)
+	train_bar.add_theme_constant_override("separation", 6)
 	col_squad.add_child(train_bar)
 
 	var btn_train_spd := Button.new()
@@ -445,15 +456,15 @@ func _build_career_hub_panel() -> void:
 	btn_train_all.pressed.connect(func() -> void: _on_train_pressed("all"))
 	train_bar.add_child(btn_train_all)
 
-	# Column 3: Transfer Market
+	# Column 3: Transfer Market (350px)
 	var col_market := VBoxContainer.new()
+	col_market.custom_minimum_size = Vector2(350, 0)
 	col_market.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_market.size_flags_stretch_ratio = 1.05
 	cols.add_child(col_market)
 
 	var lbl_market := Label.new()
 	lbl_market.text = "TRANSFERMARKT (KAUFEN)"
-	lbl_market.add_theme_font_size_override("font_size", 15)
+	lbl_market.add_theme_font_size_override("font_size", 14)
 	col_market.add_child(lbl_market)
 
 	market_list = ItemList.new()
@@ -462,8 +473,8 @@ func _build_career_hub_panel() -> void:
 
 	var btn_buy := Button.new()
 	btn_buy.name = "BtnBuyTransfer"
-	btn_buy.text = "Ausgewählten Transfer-Spieler kaufen"
-	btn_buy.custom_minimum_size = Vector2(0, 36)
+	btn_buy.text = "Transfer-Spieler kaufen"
+	btn_buy.custom_minimum_size = Vector2(0, 34)
 	btn_buy.pressed.connect(_on_buy_pressed)
 	col_market.add_child(btn_buy)
 

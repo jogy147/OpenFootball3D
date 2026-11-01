@@ -1,46 +1,51 @@
-# OpenFootball3D (Version 1.1)
+# OpenFootball3D (Version 1.1 – Standalone Linux / Kubuntu Edition)
 
-Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4 (GDScript)** – 100 % frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und für ältere/integrierte Intel-Grafikchips unter Linux (Kubuntu) optimiert.
+Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
 
 Detaillierte Entwicklungs- und Testberichte befinden sich in:
-- [PROGRESS.md](file:///workspaces/OpenFootball3D/PROGRESS.md) – Fehleranalyse, durchgeführte Reparaturen in v1.1 und Testergebnisse.
+- [PROGRESS.md](file:///workspaces/OpenFootball3D/PROGRESS.md) – Fehleranalyse, durchgeführte Reparaturen in v1.1, grafische Xvfb-Tests und Paket-Prüfbericht.
 - [ROADMAP.md](file:///workspaces/OpenFootball3D/ROADMAP.md) – Abgeschlossene Meilensteine (v0.1–v1.1) und Ausblick auf v1.2+.
 
 ---
 
-## Projektstruktur
+## Installation & Deinstallation unter Kubuntu / Ubuntu / Debian (amd64)
 
-```text
-/workspaces/OpenFootball3D/
-├── project.godot                # Godot 4 Projektkonfiguration (v1.1.0, GL Compatibility, Intel-GPU optimiert)
-├── PROGRESS.md                  # Verifizierter Stand, Ursachenanalyse & Testbericht v1.1
-├── ROADMAP.md                   # Meilenstein-Planung (v0.1 bis v1.4)
-├── README.md                    # Bedienungs- & Projektübersicht
-├── scenes/
-│   ├── main.tscn                # Hauptszene (Stadion, 22 Spieler, Ball, TV-Kamera, Torsensoren, HUD & Menüs)
-│   └── player.tscn              # Wiederverwendbare 3D-Spielerszene (CharacterBody3D + HumanoidVisual)
-├── scripts/
-│   ├── main.gd                  # GameManager & MatchState-Maschine (PLAYING, THROW_IN, CORNER, GOAL_KICK, KICK_OFF, HALF_TIME, FULL_TIME)
-│   ├── humanoid_visual.gd       # 3D-Figur (Kopf, Torso, Arme, Kniegelenk-Beine, Trikotnummern vorn/hinten, Auswahlring & Overhead-Name)
-│   ├── player.gd                # Steuerung, Positions-KI, strikte Spielfeldbegrenzung & kontrollierte Sprungphysik
-│   ├── player_data.gd           # Spielerattribute, Marktwert, Gehalt, Vertrag & Training
-│   ├── team_data.gd             # 15er-Kader (11 Startelf + 4 Bank), Formationen (4-3-3, 4-4-2, 3-5-2), Trikots & Statistik
-│   ├── career_manager.gd        # Karrieremodus (Liga, Spielplan, Transfers Kaufen/Verkaufen, Aufstellung, Save/Load JSON)
-│   ├── career_menu_ui.gd        # Hauptmenü, Karriere-Zentrale & Intel-GPU-Grafikeinstellungen ([ESC] / [M])
-│   ├── pitch.gd                 # 3D-Spielfeld (60x40 m), Rasenstreifen, Mittelkreis, Strafräume, sichtbare Tornetze & Tribünen
-│   ├── ball.gd                  # RigidBody3D-Fußball (Layer 2) mit Ballphysik & Ballbesitz-Tracking
-│   ├── follow_camera.gd         # Dynamische TV-Broadcast-Kamera mit Zoom-Stufen
-│   └── goal_detector.gd         # Area3D-basierte Torerkennung (Layer-Maske 1 & 2)
-└── tests/
-    └── verify_v01.gd            # Automatisierte Headless-Regressions- & Karrieretestsuite (7 Testblöcke)
+Für Endnutzer steht das fertige Debian-Installationspaket **`openfootball3d_1.1.0-1_amd64.deb`** bereit. Es wird **kein** Godot-Editor, **kein** GitHub Codespace und **kein** Quellcode-Ordner benötigt.
+
+### Unterstütztes Zielsystem
+- **Betriebssystem:** Kubuntu 26.04 / Kubuntu 24.04 LTS (sowie Ubuntu/Debian-Derivate mit `glibc >= 2.34`)
+- **Architektur:** 64-Bit Intel / AMD (`amd64` / `x86_64`)
+- **Grafik:** OpenGL 3.3 / OpenGL ES 3.0 kompatible GPU (optimiert für ältere und aktuelle Intel HD/UHD/Iris sowie AMD Radeon GPUs)
+
+### 1. Installation (.deb Paket)
+Lade die Datei `openfootball3d_1.1.0-1_amd64.deb` aus den GitHub-Releases herunter und führe im Terminal (oder per Doppelklick in KDE Discover / QApt) folgenden Befehl aus:
+
+```bash
+# Optional: SHA256-Prüfsumme verifizieren
+sha256sum -c openfootball3d_1.1.0-1_amd64.deb.sha256
+
+# Paket installieren (löst Abhängigkeiten automatisch auf)
+sudo apt install ./openfootball3d_1.1.0-1_amd64.deb
 ```
+
+### 2. Spiel starten
+- **Über das KDE-Startmenü (Application Launcher):** Unter *Spiele -> Sport* (bzw. Suche nach **OpenFootball3D**) das Spielsymbol anklicken.
+- **Über das Terminal:** `openfootball3d` eingeben.
+- **Speicherort für Spielstände & Einstellungen:** Alle Karrierespielstände (`career_save_v1_1.json`) und Logs werden ausschließlich im Benutzerverzeichnis unter `~/.local/share/OpenFootball3D/` (bzw. `$XDG_DATA_HOME/OpenFootball3D/`) gespeichert – niemals in `/usr`.
+
+### 3. Deinstallation
+```bash
+sudo apt remove openfootball3d
+```
+*(Eigene Spielstände unter `~/.local/share/OpenFootball3D` bleiben dabei erhalten und können bei Bedarf manuell gelöscht werden.)*
 
 ---
 
 ## Steuerung im Spiel
 
-| Taste | Aktion |
+| Taste / Eingabe | Aktion |
 | :--- | :--- |
+| **`Mausklick`** | Bedienung von Hauptmenü, Vereinsauswahl, Aufstellung, Transfermarkt & Einstellungen |
 | **`W`, `A`, `S`, `D`** oder **Pfeiltasten** | Aktiven Spieler bewegen |
 | **`Shift`** | Sprinten (verbraucht Ausdauer) |
 | **`J`** oder **`Leertaste`** | Flachpass (mit Zielhilfe zum freien Mitspieler) |
@@ -53,8 +58,19 @@ Detaillierte Entwicklungs- und Testberichte befinden sich in:
 
 ---
 
-## Automatisierte Headless-Prüfung ausführen
+## Lizenz- und Urheberrechtshinweise
+
+- **Projektcode & prozedurale Inhalte (`scripts/`, `scenes/`, `icon.svg`):** Im Repository wurde bisher keine Open-Source-Lizenzdatei (`LICENSE`) vergeben; es gelten die Urheberrechte des Projekterstellers (keine fremden FIFA-/EA-Assets enthalten). Details siehe [packaging/copyright](file:///workspaces/OpenFootball3D/packaging/copyright).
+- **Laufzeit-Engine:** Basiert auf der offiziellen **Godot Engine v4.3-stable** (MIT/Expat-Lizenz, © Godot Engine contributors) sowie FreeType / Xiph / zlib. Vollständige Lizenztexte werden im Paket unter `/usr/share/doc/openfootball3d/copyright` mitgeliefert.
+
+---
+
+## Reproduzierbarer Paket-Build & Tests für Entwickler
 
 ```bash
-~/.local/bin/godot4 --headless --path /workspaces/OpenFootball3D -s res://tests/verify_v01.gd
+# .deb Paket aus dem Repository neu bauen:
+./packaging/build_deb.sh 1.1.0-1
+
+# Headless-Regressionssuite mit isoliertem XDG_DATA_HOME ausführen:
+XDG_DATA_HOME=/tmp/of3d_test ~/.local/bin/godot4 --headless --path /workspaces/OpenFootball3D -s res://tests/verify_v01.gd
 ```

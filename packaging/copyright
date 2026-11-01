@@ -1,0 +1,49 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: OpenFootball3D
+Source: https://github.com/jogy147/OpenFootball3D
+
+Files: *
+Copyright: 2026 OpenFootball3D Project Authors (jogy147)
+License: Proprietary-or-Unspecified-Project-Code
+ HINWEIS ZUR PROJEKTLIZENZ:
+ Für den eigenen Quellcode und die prozedural erzeugten Spielinhalte von
+ OpenFootball3D (GDScript-Dateien in scripts/, Szenen in scenes/ sowie icon.svg)
+ wurde im Repository bisher keine explizite Open-Source-Lizenzdatei (LICENSE)
+ festgelegt. Daher gelten standardmäßig die Urheberrechte des Projekterstellers
+ (Alle Rechte vorbehalten / All Rights Reserved, sofern vom Autor nicht anders
+ bestimmt). Es werden keinerlei fremde oder urheberrechtlich geschützte
+ FIFA-/EA-Assets, Vereinslogos oder Drittanbieter-3D-Modelle verwendet; alle
+ 3D-Figuren, Trikots, Stadiontribünen und das SVG-Icon werden prozedural bzw.
+ aus eigenen Primitiven erzeugt.
+
+Files: usr/lib/openfootball3d/openfootball3d.x86_64
+Copyright: 2014-present Godot Engine contributors
+           2007-2014 Juan Linietsky, Ariel Manzur
+           1996-2024 The FreeType Project
+           2002-2024 Xiph.Org Foundation
+           2013-2024Valve Corporation / Khronos Group / Mesa Contributors
+License: Expat and BSD-3-Clause and Zlib
+ Die ausführbare Laufzeitumgebung basiert auf dem offiziellen Linux-Export-Template
+ der Godot Engine v4.3-stable (https://godotengine.org).
+ .
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ .
+ Weitere Hinweise zu den in Godot eingebetteten Drittkomponenten (FreeType,
+ mbedTLS, zlib, libpng, libvorbis/libogg) sind unter
+ https://godotengine.org/license/ dokumentiert.

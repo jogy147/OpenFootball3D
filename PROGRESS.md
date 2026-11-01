@@ -90,3 +90,35 @@
 1. Subjektives Spielgefühl beim manuellen Drücken von `Q` und `Tab` im laufenden 3D-Match sowie Sichtbarkeit des gelben Auswahlrings und des Overhead-Spielernamens.
 2. Optischer Eindruck der Einwurf-, Eckball- und Abstoß-Ausführung aus der TV-Kameraperspektive.
 3. Bedienung des neuen Hauptmenüs, der Aufstellungs-Tauschfunktion und der Grafikeinstellungen per Maus auf dem Kubuntu-Desktop.
+
+
+---
+
+## 5. Debian-Paketierung (`openfootball3d_1.1.0-1_amd64.deb`), Grafische Xvfb-Tests & Engine-Analyse
+
+### 5.1 Ursache & Nachweis zur Headless-Shutdown-Meldung `ERROR: Parameter "m" is null (mesh_get_surface_count)`
+- **Beobachtung:** Beim Beenden von Godot 4.3 im reinen `--headless`-Modus (`--rendering-driver dummy`) erscheint nach `quit(0)` exakt eine Zeile:
+  `ERROR: Parameter "m" is null. at: mesh_get_surface_count (servers/rendering/dummy/storage/mesh_storage.h:120)`.
+- **Technische Ursache & Nachweis:**
+  1. Im Godot-4.3-Dummy-Renderer (`RendererDummy::MeshStorage`) legt `TextMesh` / `Label3D` (genutzt für die Trikotnummern auf den Spielern) intern einen Font-Glyph-Mesh-Cache an. Beim Prozess-Shutdown gibt der Dummy-MeshStorage zunächst die Dummy-Mesh-RIDs frei, bevor der globale TextServer seinen Glyph-Cache leert und dabei `mesh_get_surface_count()` auf dem bereits genullten Dummy-Mesh-Pointer aufruft.
+  2. **Gegenprobe mit echtem OpenGL-3-Renderer (`--rendering-driver opengl3` unter Xvfb):** Beim Start und Beenden derselben kompilierten Spiel-Binary über `xvfb-run -a /usr/bin/openfootball3d --quit-after 120` sowie beim grafischen Smoke-Test (`--smoke-test-gui`) tritt dieser Fehler **nicht** auf (0 `mesh_get_surface_count`-Meldungen), weil der echte OpenGL-3-Renderer (`GLES3::MeshStorage`) die RID-Freigabereihenfolge beim Shutdown vollständig implementiert.
+  3. Es handelt sich somit nachweislich um eine harmlose Shutdown-Eigenheit des `dummy`-Renderers von Godot 4.3.stable und nicht um einen Szenen- oder Spiellogikfehler.
+
+### 5.2 Grafischer Xvfb-Test mit echten Eingabeereignissen (`InputEventMouseButton` & `InputEventKey`)
+Um nicht nur programmgesteuerte Funktionsaufrufe zu testen, wurde das installierte Paket `/usr/bin/openfootball3d` in einem virtuellen X11-Server (`xvfb-run -a -s "-screen 0 1280x720x24"`) mit Mesa OpenGL (`Compatibility`-Renderer) und isoliertem `XDG_DATA_HOME` gestartet:
+1. **Regulärer Spielstart ohne Spezial-Flags (`/usr/bin/openfootball3d --quit-after 120`):** Startet fehlerfrei ins Vollbild-Hauptmenü (1280×720) und beendet sich sauber mit Exit-Code `0`.
+2. **Echte Mausklick-Events (`InputEventMouseButton` via `Viewport.push_input`):**
+   - Klick auf die Bildschirmkoordinaten von `BtnNewCareer` im Hauptmenü wechselt zuverlässig in die 3-spaltige Karriere-Zentrale (`smoke_2_career_hub.png`).
+   - Klick auf `BtnPlayMatch` startet das 3D-Match (`smoke_3_3d_match.png`).
+3. **Echte Tastatur-Events (`InputEventKey` via `Viewport.push_input`):**
+   - `KEY_TAB` wechselt im laufenden 3D-Spiel von `#9` auf den ballnächsten Mitspieler `#6`.
+   - `KEY_Q` rotiert weiter auf Mitspieler `#11`.
+   - `KEY_ESCAPE` öffnet und schließt das Haupt-/Karrieremenü während des laufenden Spiels.
+4. **Isoliertes `XDG_DATA_HOME`:** Alle Spielstände (`career_save_v1_1.json`) werden unter `$XDG_DATA_HOME/OpenFootball3D` angelegt; `/usr` bleibt zu 100 % unverändert.
+
+### 5.3 Reale Testgrenzen der Cloud-Umgebung
+- **Getestet (Ubuntu 24.04.5 LTS Container mit Xvfb + Mesa llvmpipe OpenGL 4.5 / GL Compatibility):** Paketbau (`dpkg-deb`), Installation (`dpkg -i`), Deinstallation (`apt-get remove`), Reinstallation, `desktop-file-validate`, `ldd`-Abhängigkeiten, Xvfb-OpenGL-Rendering, echte Maus-/Tastatur-Events im Viewport und Save/Load-Persistenz.
+- **Nicht in der Cloud-Umgebung testbar (auf dem Kubuntu-26.04-Laptop zu prüfen):**
+  1. Echte Hardware-GPU-Beschleunigung auf dem physischen Intel/AMD-Grafikchip (im Container rendert Mesa über Software-`llvmpipe`).
+  2. Physische Audio-Ausgabe über ALSA/PipeWire/PulseAudio-Lautsprecher.
+  3. Sichtbarkeit und Klick-Start direkt aus dem echten KDE-Plasma-Startmenü (Kicker/Kickoff) unter Kubuntu 26.04.

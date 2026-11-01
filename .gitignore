@@ -7,9 +7,11 @@
 
 # Godot-specific ignores
 .import/
-export.cfg
 export_credentials.cfg
 *.tmp
+build/
+dist/
+*.deb
 
 # Imported translations (automatically generated from CSV files)
 *.translation

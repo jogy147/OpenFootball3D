@@ -1,0 +1,10 @@
+openfootball3d (1.1.0-1) stable; urgency=medium
+
+  * Standalone 64-bit Linux (amd64) Debian release package for Kubuntu 26.04.
+  * Built with Godot Engine 4.3.stable using the OpenGL 3 Compatibility
+    renderer for smooth performance on integrated Intel and AMD laptop GPUs.
+  * Includes 11v11 gameplay fixes (strict pitch bounds, throw-in/corner/goal
+    kick state machine, grounded physics layer separation, Q/Tab player
+    switching) and full Career Mode with save/load in ~/.local/share/OpenFootball3D.
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 01 Nov 2026 17:00:00 +0000
