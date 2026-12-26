@@ -4,7 +4,7 @@ class_name Player
 # Core Physics & Gameplay Tunables (derived from PlayerData attributes)
 @export var move_speed: float = 7.5
 @export var sprint_speed: float = 10.2
-@export var acceleration: float = 28.0
+@export var acceleration: float = 18.0
 @export var pass_power: float = 5.4
 @export var shoot_power: float = 10.5
 @export var shoot_lift: float = 1.65
@@ -118,11 +118,11 @@ func setup_from_data(
 
 
 func _recompute_stats_from_attributes() -> void:
-	move_speed = lerpf(5.8, 8.5, clampf((attr_speed - 40.0) / 59.0, 0.0, 1.0))
+	move_speed = lerpf(4.65, 6.8, clampf((attr_speed - 40.0) / 59.0, 0.0, 1.0))
 	sprint_speed = move_speed * 1.30
-	pass_power = lerpf(4.8, 7.2, clampf((attr_pass_accuracy - 40.0) / 59.0, 0.0, 1.0))
-	shoot_power = lerpf(8.5, 13.0, clampf((attr_shot_power - 40.0) / 59.0, 0.0, 1.0))
-	dribble_push_force = lerpf(2.8, 2.1, clampf((attr_ball_control - 40.0) / 59.0, 0.0, 1.0))
+	pass_power = lerpf(4.0, 6.0, clampf((attr_pass_accuracy - 40.0) / 59.0, 0.0, 1.0))
+	shoot_power = lerpf(7.5, 11.5, clampf((attr_shot_power - 40.0) / 59.0, 0.0, 1.0))
+	dribble_push_force = lerpf(1.7, 1.15, clampf((attr_ball_control - 40.0) / 59.0, 0.0, 1.0))
 
 
 func set_human_controlled(active: bool) -> void:
@@ -235,7 +235,7 @@ func _physics_process(delta: float) -> void:
 	_enforce_navigation_bounds()
 
 	# Controlled proximity dribbling (since Ball is on Layer 2 and does not push CharacterBody3D upward)
-	if match_allows_play and ball_ref != null and dribble_touch_cooldown <= 0.0:
+	if match_allows_play and ball_ref != null and ball_ref.restart_touch_lock <= 0.0 and dribble_touch_cooldown <= 0.0:
 		var flat_my := Vector2(global_position.x, global_position.z)
 		var flat_ball := Vector2(ball_ref.global_position.x, ball_ref.global_position.z)
 		var d_ball := flat_my.distance_to(flat_ball)
@@ -257,12 +257,6 @@ func _physics_process(delta: float) -> void:
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
 		visual.update_animation(delta, horiz_speed)
 
-	# Keyboard actions for active human player ONLY
-	if is_human_controlled and match_allows_play:
-		if Input.is_action_just_pressed("ui_accept"):
-			perform_pass()
-		if Input.is_action_just_pressed("ui_select"):
-			perform_shoot()
 
 
 func _apply_horizontal_player_separation(delta: float) -> void:
@@ -316,20 +310,6 @@ func _enforce_navigation_bounds() -> void:
 			velocity.z = 0.0
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not is_human_controlled:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_J:
-			perform_pass()
-		elif event.keycode == KEY_K:
-			perform_shoot()
-		elif event.keycode == KEY_L:
-			perform_tackle()
-		elif event.keycode == KEY_C:
-			perform_jump()
-
-
 func _get_movement_input() -> Vector2:
 	if simulated_input_dir.length_squared() > 0.001:
 		return simulated_input_dir
@@ -374,13 +354,13 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 			gk_x = clampf(ball_pos.x, -pitch_half_length + 0.6, pitch_half_length - 0.6)
 			gk_z = clampf(ball_pos.z, -6.5, 6.5)
 		if can_interact_with_ball() and ai_decision_cooldown <= 0.0:
-			ai_decision_cooldown = 0.45
+			ai_decision_cooldown = 0.85
 			perform_pass(Vector3(attack_dir_x, 0.0, clampf(-my_pos.z * 0.12, -0.45, 0.45)).normalized())
 		return _steer_towards(Vector3(gk_x, 0.0, gk_z), 0.30)
 
 	# 2. If AI can interact with the ball: shoot, pass, or dribble inside pitch bounds
 	if can_interact_with_ball() and ai_decision_cooldown <= 0.0:
-		ai_decision_cooldown = 0.38
+		ai_decision_cooldown = 0.75
 		var dist_to_opp_goal := Vector2(my_pos.x, my_pos.z).distance_to(Vector2(target_goal_pos.x, target_goal_pos.z))
 		if dist_to_opp_goal < 18.0:
 			var aim_z := clampf(-my_pos.z * 0.25, -2.2, 2.2)
@@ -397,7 +377,12 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 					perform_pass(pass_dir)
 					return Vector2(pass_dir.x, pass_dir.z)
 
-		var dribble_dir := (target_goal_pos - my_pos).normalized()
+		var dribble_target := target_goal_pos
+		if absf(my_pos.x) > pitch_half_length - 3.0:
+			dribble_target.x = signf(my_pos.x) * (pitch_half_length - 6.0)
+		if absf(my_pos.z) > pitch_half_width - 3.0:
+			dribble_target.z = signf(my_pos.z) * (pitch_half_width - 6.0)
+		var dribble_dir := (dribble_target - my_pos).normalized()
 		ball_ref.last_touch_team = team_side
 		ball_ref.last_touch_player = self
 		ball_ref.kick(dribble_dir, 2.3, 0.0)
@@ -442,7 +427,7 @@ func _steer_towards(target_pos: Vector3, stop_radius: float) -> Vector2:
 
 func can_interact_with_ball(target_ball: Ball = null) -> bool:
 	var b := target_ball if target_ball != null else ball_ref
-	if b == null:
+	if b == null or b.restart_touch_lock > 0.0 or b.global_position.y > global_position.y + 1.35:
 		return false
 	var dist := Vector2(global_position.x, global_position.z).distance_to(Vector2(b.global_position.x, b.global_position.z))
 	return dist <= interact_distance

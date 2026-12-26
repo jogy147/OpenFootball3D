@@ -5,8 +5,8 @@ class_name FollowCamera
 @export var ball_path: NodePath
 @export var base_offset: Vector3 = Vector3(0.0, 14.5, 19.5)
 @export var zoom_scale: float = 1.0
-@export var smooth_speed: float = 6.0
-@export var ball_weight: float = 0.58
+@export var smooth_speed: float = 3.5
+@export var ball_weight: float = 0.70
 @export var max_x_pan: float = 23.0
 @export var max_z_pan: float = 9.5
 

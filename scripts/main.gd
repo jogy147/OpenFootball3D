@@ -30,9 +30,11 @@ var set_piece_taker: Player = null
 var set_piece_receiver: Player = null
 var set_piece_spot: Vector3 = Vector3.ZERO
 var is_friendly_match: bool = false
+var corner_count: int = 0
+var corner_variant: int = 0
 
-# Match Clock & Rules State (90 simulated minutes; 1 real sec = 1.5 match mins -> 60s full match)
-@export var match_speed_minutes_per_sec: float = 1.5
+# Match Clock & Rules State (six minutes of live play per full match)
+@export var match_speed_minutes_per_sec: float = 0.25
 var match_minute: float = 0.0
 var current_half: int = 1
 var is_match_finished: bool = false
@@ -251,7 +253,7 @@ func _setup_hud_extensions() -> void:
 		info_label.offset_right = 1250.0
 		info_label.offset_bottom = 76.0
 		info_label.modulate = Color(0.82, 0.92, 1.0)
-		info_label.text = "[WASD] Laufen | [Shift] Sprint | [J/Space] Pass | [K/Enter] Schuss | [L] Zweikampf | [C] Sprung | [Q] Nächster Spieler | [Tab] Ballnächster | [ESC] Haupt-& Karrieremenü"
+		info_label.text = "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [ESC] Menü"
 		hud.add_child(info_label)
 
 	career_menu = hud.get_node_or_null("CareerMenuUI") as CareerMenuUI
@@ -265,6 +267,9 @@ func _setup_hud_extensions() -> void:
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
 		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
 		career_menu.graphics_settings_changed.connect(_on_graphics_settings_changed)
+		career_menu.match_duration_changed.connect(func(minutes: int) -> void:
+			match_speed_minutes_per_sec = 90.0 / (float(minutes) * 60.0)
+		)
 		career_menu.visibility_changed.connect(_on_career_menu_visibility_changed)
 	_on_career_menu_visibility_changed()
 
@@ -494,6 +499,25 @@ func _input(event: InputEvent) -> void:
 			if career_menu != null:
 				career_menu.visible = not career_menu.visible
 				get_viewport().set_input_as_handled()
+		else:
+			_handle_match_action(event)
+
+
+func _handle_match_action(event: InputEventKey) -> void:
+	if active_player == null or match_state != MatchState.PLAYING or (career_menu != null and career_menu.visible):
+		return
+	match event.keycode:
+		KEY_E, KEY_J, KEY_SPACE:
+			active_player.perform_pass()
+		KEY_R, KEY_K, KEY_ENTER, KEY_KP_ENTER:
+			active_player.perform_shoot()
+		KEY_F, KEY_L:
+			active_player.perform_tackle()
+		KEY_C:
+			active_player.perform_jump()
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func find_best_pass_target(passer: Player) -> Player:
@@ -681,6 +705,9 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 	set_piece_taker = null
 	set_piece_receiver = null
 
+	if new_state == MatchState.CORNER:
+		corner_variant = corner_count % 3
+		corner_count += 1
 	if new_state == MatchState.GOAL_KICK:
 		set_piece_taker = team_list[0] # Goalkeeper takes goal kick
 	else:
@@ -728,8 +755,17 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 			set_piece_taker.facing_direction = inward_dir
 			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
 		if set_piece_receiver != null:
-			var att_x := (pitch.pitch_length * 0.5 - 9.0) * (1.0 if ball_spot.x > 0.0 else -1.0)
-			set_piece_receiver.global_position = Vector3(att_x, 0.02, clampf(ball_spot.z * 0.35, -6.0, 6.0))
+			var goal_sign := signf(ball_spot.x)
+			var side_sign := signf(ball_spot.z)
+			var half_l := pitch.pitch_length * 0.5
+			var half_w := pitch.pitch_width * 0.5
+			match corner_variant:
+				0: # Short corner: clearly inside BOTH boundaries.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 6.0), 0.02, side_sign * (half_w - 7.0))
+				1: # Near-post cross.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 10.0), 0.02, side_sign * 5.0)
+				2: # Deeper cutback / far-side cross.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 15.0), 0.02, -side_sign * 3.0)
 	elif new_state == MatchState.GOAL_KICK:
 		var fwd_x := 1.0 if awarded_team == "Home" else -1.0
 		inward_dir = Vector3(fwd_x, 0.0, 0.0)
@@ -762,7 +798,7 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 		MatchState.THROW_IN:
 			msg = "Einwurf für %s bei %.0f m!" % [team_label, ball_spot.x]
 		MatchState.CORNER:
-			msg = "Eckball für %s!" % team_label
+			msg = "Eckball für %s – %s!" % [team_label, ["Kurz", "Kurzer Pfosten", "Rückraum"][corner_variant]]
 		MatchState.GOAL_KICK:
 			msg = "Abstoß für %s!" % team_label
 		MatchState.KICK_OFF:
@@ -792,8 +828,8 @@ func _execute_set_piece_restart() -> void:
 	var power := 5.6
 	var lift := 0.25
 	if match_state == MatchState.CORNER:
-		power = 7.8
-		lift = 1.4
+		power = [3.8, 6.0, 6.7][corner_variant]
+		lift = [0.12, 1.05, 1.2][corner_variant]
 	elif match_state == MatchState.GOAL_KICK:
 		power = 7.2
 		lift = 1.1
@@ -805,6 +841,13 @@ func _execute_set_piece_restart() -> void:
 		clampf(ball.global_position.z, -pitch.pitch_width * 0.5 + 0.45, pitch.pitch_width * 0.5 - 0.45)
 	)
 	ball.reset_ball(safe_spot)
+	# Recompute the direction from the actual restart point and ensure a corner
+	# travels into the field, even if a receiver was displaced by separation.
+	if match_state == MatchState.CORNER:
+		target_pos.x = clampf(target_pos.x, -pitch.pitch_length * 0.5 + 4.0, pitch.pitch_length * 0.5 - 4.0)
+		target_pos.z = clampf(target_pos.z, -pitch.pitch_width * 0.5 + 4.0, pitch.pitch_width * 0.5 - 4.0)
+		dir = Vector3(target_pos.x - safe_spot.x, 0.0, target_pos.z - safe_spot.z).normalized()
+	ball.restart_touch_lock = 0.25
 	ball.last_touch_team = set_piece_team
 	ball.last_touch_player = set_piece_taker
 	ball.kick(dir, power, lift)
@@ -820,7 +863,7 @@ func _execute_set_piece_restart() -> void:
 			clampf(set_piece_taker.global_position.z, -pitch.pitch_width * 0.5 + 0.5, pitch.pitch_width * 0.5 - 0.5)
 		)
 
-	goal_reset_cooldown = 0.45
+	goal_reset_cooldown = 0.0
 	_transition_to_state(MatchState.PLAYING)
 
 
@@ -851,6 +894,7 @@ func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
 	match_minute = 0.0
 	current_half = 1
 	is_match_finished = false
+	corner_count = 0
 	home_team_data = career.clubs[clampi(home_idx, 0, career.clubs.size() - 1)]
 	away_team_data = career.clubs[clampi(away_idx, 0, career.clubs.size() - 1)]
 	_apply_team_lineups_to_pitch()
@@ -865,6 +909,7 @@ func _on_start_career_match() -> void:
 	match_minute = 0.0
 	current_half = 1
 	is_match_finished = false
+	corner_count = 0
 	home_team_data = career.get_user_club()
 	away_team_data = career.get_next_opponent_club()
 	_apply_team_lineups_to_pitch()
@@ -914,7 +959,7 @@ func _update_hud() -> void:
 				int(active_player.current_stamina)
 			]
 		var state_tag := get_match_state_name(match_state)
-		score_label.text = "OpenFootball3D v1.1 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
+		score_label.text = "OpenFootball3D v1.2 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
 			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, last_event_message
 		]
 	score_updated.emit(score_home, score_away)

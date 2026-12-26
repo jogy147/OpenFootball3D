@@ -1,4 +1,4 @@
-# OpenFootball3D (Version 1.1 – Standalone Linux / Kubuntu Edition)
+# OpenFootball3D (Version 1.2 – Gameplay-Testzweig)
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
 
@@ -48,9 +48,9 @@ sudo apt remove openfootball3d
 | **`Mausklick`** | Bedienung von Hauptmenü, Vereinsauswahl, Aufstellung, Transfermarkt & Einstellungen |
 | **`W`, `A`, `S`, `D`** oder **Pfeiltasten** | Aktiven Spieler bewegen |
 | **`Shift`** | Sprinten (verbraucht Ausdauer) |
-| **`J`** oder **`Leertaste`** | Flachpass (mit Zielhilfe zum freien Mitspieler) |
-| **`K`** oder **`Enter`** | Torschuss |
-| **`L`** | Zweikampf / Balleroberung (Tackle) |
+| **`E`**, **`J`** oder **`Leertaste`** | Flachpass (mit Zielhilfe zum freien Mitspieler) |
+| **`R`**, **`K`** oder **`Enter`** | Torschuss |
+| **`F`** oder **`L`** | Zweikampf / Balleroberung (Tackle) |
 | **`C`** | Kontrollierter Sprung / Kopfball-Sprung (mit Doppelsprung-Sperre) |
 | **`Tab`** | Spielerwechsel zum **ballnächsten** geeigneten Feldspieler |
 | **`Q`** | Spielerwechsel zum **nächsten geeigneten** Mitspieler (Rotation) |
@@ -74,3 +74,15 @@ sudo apt remove openfootball3d
 # Headless-Regressionssuite mit isoliertem XDG_DATA_HOME ausführen:
 XDG_DATA_HOME=/tmp/of3d_test ~/.local/bin/godot4 --headless --path /workspaces/OpenFootball3D -s res://tests/verify_v01.gd
 ```
+
+
+## Gameplay 1.2 (Testzweig)
+
+- Standard-Spieldauer: 6 Minuten reine Spielzeit; im Menü 3/6/10/15 Minuten einstellbar.
+- Ca. 20 % geringere Laufgeschwindigkeit, sanftere Beschleunigung, längere KI-Entscheidungsintervalle und ruhigere TV-Kamera.
+- E/R/F für Pass/Schuss/Zweikampf. J/K/L bleiben als Alternativen. Leertaste = Pass, Enter = Schuss.
+- Drei rotierende Eckballvarianten, in beide Feldachsen gerichteter Neustart und 250 ms Schutz vor unmittelbar fehlerhafter erneuter Ballberührung.
+- Kein pauschales Sperren regulärer weiterer Eckbälle.
+- Test: `godot --headless --path . --fixed-fps 60 -s res://tests/verify_gameplay_v12.gd`.
+- Torjubel, Replay, frei konfigurierbare Tasten, Controller und Blender-Grafik sind noch nicht Bestandteil dieses Testzweigs.
+- Die installierte DEB-Datei 1.1.0 wird nicht durch diesen Quellcode ersetzt; der Karrierespeicherpfad bleibt unverändert.
