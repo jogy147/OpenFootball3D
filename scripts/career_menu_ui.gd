@@ -37,6 +37,9 @@ var formation_selector: OptionButton
 var btn_continue_career: Button
 var friendly_home_selector: OptionButton
 var friendly_away_selector: OptionButton
+var controller_hint: Label
+var career_controller_hint: Label
+var controller_hint_enabled := false
 
 
 func setup(p_career: CareerManager) -> void:
@@ -56,6 +59,7 @@ func _ready() -> void:
 
 func show_tab(tab: ScreenTab) -> void:
 	current_tab = tab
+	set_controller_hint(controller_hint_enabled)
 	if main_menu_panel != null:
 		main_menu_panel.visible = (tab == ScreenTab.MAIN_MENU)
 	if career_hub_panel != null:
@@ -80,6 +84,16 @@ func _build_ui() -> void:
 	_build_main_menu_panel()
 	_build_career_hub_panel()
 	_build_settings_panel()
+	controller_hint = Label.new()
+	controller_hint.position = Vector2(16, 2)
+	controller_hint.size = Vector2(1248, 24)
+	controller_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controller_hint.add_theme_font_size_override("font_size", 13)
+	controller_hint.text = "Controller: ↑/↓ Fokus · ←/→ Auswahl · A Bestätigen · B Zurück · Start Spielfeld"
+	controller_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controller_hint.hide()
+	add_child(controller_hint)
+
 
 
 func _build_main_menu_panel() -> void:
@@ -105,7 +119,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.3"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.4"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -313,7 +327,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.3 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.4 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -507,6 +521,11 @@ func _build_career_hub_panel() -> void:
 	status_label.text = "Bereit. Wähle einen Verein, bearbeite deine Aufstellung oder spiele den nächsten Spieltag!"
 	status_label.modulate = Color(0.85, 0.96, 0.75)
 	root_vbox.add_child(status_label)
+	career_controller_hint = Label.new()
+	career_controller_hint.text = "Controller: ↑/↓ Fokus · ←/→ Spieler oder Option wechseln · A Bestätigen · B Zurück · Start Spielfeld"
+	career_controller_hint.add_theme_font_size_override("font_size", 13)
+	career_controller_hint.hide()
+	root_vbox.add_child(career_controller_hint)
 
 
 func _on_club_selected(idx: int) -> void:
@@ -562,7 +581,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.3 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.4 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
@@ -632,3 +651,81 @@ func _refresh_ui() -> void:
 		market_list.add_item(m_entry)
 	if market_list.item_count > 0:
 		market_list.select(0)
+
+
+# Linear focus order works across all dynamically generated career screens.
+func set_controller_hint(enabled: bool) -> void:
+	controller_hint_enabled = enabled
+	if controller_hint != null:
+		controller_hint.visible = enabled and current_tab != ScreenTab.CAREER_HUB
+	if career_controller_hint != null:
+		career_controller_hint.visible = enabled
+
+func _controller_collect(node: Node, result: Array[Control]) -> void:
+	for child in node.get_children():
+		if child is Control and child.is_visible_in_tree():
+			if child is BaseButton and not child.disabled and child.focus_mode != Control.FOCUS_NONE:
+				result.append(child)
+			elif child is ItemList and child.focus_mode != Control.FOCUS_NONE:
+				result.append(child)
+			_controller_collect(child, result)
+
+func _controller_controls() -> Array[Control]:
+	var result: Array[Control] = []
+	_controller_collect(self, result)
+	return result
+
+func controller_focus_first() -> void:
+	if not visible:
+		return
+	var options := _controller_controls()
+	if not options.is_empty():
+		options[0].grab_focus()
+
+func _controller_change(control: Control, step: int) -> bool:
+	if control is OptionButton and control.item_count > 0:
+		for offset in range(1, control.item_count + 1):
+			var index := posmod(control.selected + offset * step, control.item_count)
+			if not control.is_item_disabled(index) and not control.is_item_separator(index):
+				control.select(index)
+				control.item_selected.emit(index)
+				break
+		return true
+	if control is ItemList and control.item_count > 0:
+		var selected: PackedInt32Array = control.get_selected_items()
+		var index := posmod((selected[0] if not selected.is_empty() else -1) + step, control.item_count)
+		control.select(index)
+		control.ensure_current_is_visible()
+		control.item_selected.emit(index)
+		return true
+	return false
+
+func controller_move(direction: Vector2i) -> void:
+	var options := _controller_controls()
+	if options.is_empty():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var index := options.find(focus)
+	if index < 0:
+		options[0].grab_focus()
+		return
+	if direction.x != 0 and _controller_change(focus, direction.x):
+		return
+	var step := direction.y if direction.y != 0 else direction.x
+	options[posmod(index + step, options.size())].grab_focus()
+
+func controller_accept() -> void:
+	var options := _controller_controls()
+	var focus := get_viewport().gui_get_focus_owner()
+	if not options.has(focus):
+		controller_focus_first()
+		return
+	var previous_tab := current_tab
+	if _controller_change(focus, 1):
+		return
+	if focus is BaseButton:
+		if focus.toggle_mode:
+			focus.button_pressed = not focus.button_pressed
+		focus.pressed.emit()
+	if visible and current_tab != previous_tab:
+		controller_focus_first()

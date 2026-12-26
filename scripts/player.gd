@@ -128,6 +128,7 @@ func _recompute_stats_from_attributes() -> void:
 func set_human_controlled(active: bool) -> void:
 	is_human_controlled = active
 	if active:
+		is_sprinting = false
 		switch_input_grace_timer = 0.08
 	else:
 		simulated_input_dir = Vector2.ZERO
@@ -152,7 +153,7 @@ func _physics_process(delta: float) -> void:
 	var match_allows_play := true
 	if match_context != null and "match_state" in match_context:
 		# GameManager.MatchState.PLAYING == 0
-		if match_context.get("match_state") != 0:
+		if match_context.get("match_state") != 0 or (match_context.career_menu != null and match_context.career_menu.visible):
 			match_allows_play = false
 
 	var input_dir := Vector2.ZERO
@@ -163,7 +164,7 @@ func _physics_process(delta: float) -> void:
 		wants_sprint = false
 	elif is_human_controlled or simulated_input_dir.length_squared() > 0.001:
 		input_dir = _get_movement_input()
-		wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT)
+		wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT) or (is_human_controlled and match_context != null and match_context.controller_sprinting())
 	elif ai_enabled:
 		input_dir = _compute_ai_movement_and_actions(delta)
 		wants_sprint = is_sprinting
@@ -317,14 +318,16 @@ func _get_movement_input() -> Vector2:
 		return Vector2.ZERO
 
 	var dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right"):
+	if Input.is_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left"):
+	if Input.is_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
 		dir.x -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down"):
+	if Input.is_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		dir.y += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"):
+	if Input.is_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		dir.y -= 1.0
+	if dir == Vector2.ZERO and match_context != null:
+		return match_context.controller_movement()
 	return dir
 
 

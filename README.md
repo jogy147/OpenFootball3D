@@ -129,3 +129,49 @@ unveränderten Spielstand/Uhr während Replay. Die AGY-Modelle selbst sind
 noch nicht in diesem Zweig enthalten. Ein grafischer Test auf der Intel HD 620,
 die tatsächliche Qualität des neuen Stadions, die AGY-Animationen und
 Zuschauerjubel-Ton stehen noch aus.
+
+## Gameplay 1.4 – Xbox-360-Controller
+
+Die Belegung verwendet Godots standardisierte Gamepad-Eingaben. Nach der
+ersten Controller-Eingabe wechselt die obere Steuerungshilfe automatisch;
+die Tastatur bleibt vollständig verwendbar.
+
+| Xbox-360-Controller | Aktion |
+| --- | --- |
+| Linker Stick / Steuerkreuz | Laufen; Stick mit proportionaler Geschwindigkeit |
+| RB oder RT | Sprint (gedrückt halten) |
+| A | Pass |
+| B | Schuss |
+| X | Zweikampf |
+| Y | Sprung |
+| LB | Ballnächsten Spieler wählen |
+| Back | Nächsten geeigneten Spieler wählen |
+| Start | Menü öffnen / schließen |
+| A, B oder Start während Torjubel / Replay | Überspringen |
+| Menü: Stick / Steuerkreuz hoch/runter | Fokus wechseln (Halten wiederholt) |
+| Menü: links/rechts | Option bzw. Listeneintrag wechseln; sonst Fokus |
+| Menü: A / B | Bestätigen / zurück (A schaltet Optionen weiter) |
+
+Ein einzelner aktiver Controller wird durch seine erste relevante Eingabe
+gewählt. Bei Trennung oder Verlust des Fensterfokus werden gehaltene
+Eingaben zurückgesetzt. Die Stick-Totzone beträgt 23 %, diagonal wird die
+Geschwindigkeit begrenzt. Controller-Aktionen sind während Spielunterbrechungen
+gesperrt. Die Belegung ist fest, noch nicht frei konfigurierbar.
+
+Unter Linux muss der Xbox-360-Controller bzw. Funkempfänger zuerst vom
+Betriebssystem erkannt werden. Die reale Hardware ist noch nicht geprüft.
+Die automatisierten Tests verwenden standardisierte Godot-Joypad-Ereignisse
+am Viewport (kein Treiber- oder Funkempfängertest). Alle Tests werden mit
+separatem XDG-Datenverzeichnis ausgeführt, ohne den regulären Karriere-Spielstand
+zu verändern.
+
+```bash
+export XDG_DATA_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME="$(mktemp -d)"
+godot --headless --path . --editor --import --quit
+godot --headless --path . --fixed-fps 60 -s res://tests/verify_controller_v14.gd
+```
+
+Der Controller-Zweig basiert auf Gameplay 1.3, enthält alle bisherigen
+Gameplay- und Replay-Verbesserungen und wartet weiterhin auf die getrennten
+AGY-Blender-Assets.

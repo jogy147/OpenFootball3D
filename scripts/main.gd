@@ -74,10 +74,18 @@ var last_switch_msec: int = 0
 @onready var score_label: Label = $HUD/ScoreLabel
 var info_label: Label = null
 var career_menu: CareerMenuUI = null
+var controller := preload("res://scripts/controller_input.gd").new()
+var controller_prompt := false
+var controller_menu_dir := Vector2i.ZERO
+var controller_repeat := 0.0
+const KEYBOARD_HINT := "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [ESC] Menü"
+const CONTROLLER_HINT := "[LS/Steuerkreuz] Laufen | [RB/RT] Sprint | [A] Pass | [B] Schuss | [X] Zweikampf | [Y] Sprung | [LB] Ballnächster | [Back] Wechsel | [Start] Menü"
+
 
 
 func _ready() -> void:
 	_setup_hud_extensions()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_setup_teams_and_players()
 	goal_presentation.configure(home_players + away_players, ball)
 
@@ -269,7 +277,8 @@ func _setup_hud_extensions() -> void:
 		info_label.offset_right = 1250.0
 		info_label.offset_bottom = 76.0
 		info_label.modulate = Color(0.82, 0.92, 1.0)
-		info_label.text = "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [ESC] Menü"
+		info_label.text = KEYBOARD_HINT
+		info_label.add_theme_font_size_override("font_size", 15)
 		hud.add_child(info_label)
 
 	# A compact TV-style banner, independent of the scoreboard.
@@ -311,6 +320,10 @@ func _setup_hud_extensions() -> void:
 
 func _on_career_menu_visibility_changed() -> void:
 	var menu_open := career_menu != null and career_menu.visible
+	controller_menu_dir = Vector2i.ZERO
+	controller_repeat = 0.0
+	if menu_open and controller_prompt:
+		career_menu.controller_focus_first.call_deferred()
 	var hud := get_node_or_null("HUD")
 	if hud != null:
 		var top_bg := hud.get_node_or_null("TopScoreboardBG") as CanvasItem
@@ -520,7 +533,103 @@ func switch_to_next_suitable_home_player() -> Player:
 	return chosen
 
 
+func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
+	if not connected and controller.device == device_id:
+		controller.reset(true)
+		_set_controller_prompt(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		controller.reset()
+		controller_menu_dir = Vector2i.ZERO
+
+func _set_controller_prompt(enabled: bool) -> void:
+	if controller_prompt == enabled:
+		return
+	controller_prompt = enabled
+	if info_label != null:
+		info_label.text = CONTROLLER_HINT if enabled else KEYBOARD_HINT
+	if career_menu != null:
+		career_menu.set_controller_hint(enabled)
+	if _is_goal_presentation() and is_instance_valid(goal_banner):
+		goal_banner.text = goal_banner.text.get_slice("\n", 0) + "\n" + _skip_hint()
+
+func _skip_hint() -> String:
+	return "[A / B / Start] Überspringen" if controller_prompt else "[Leertaste / Enter] Überspringen"
+
+func controller_movement() -> Vector2:
+	return controller.movement() if match_state == MatchState.PLAYING and not career_menu.visible else Vector2.ZERO
+
+func controller_sprinting() -> bool:
+	return controller.sprinting() and match_state == MatchState.PLAYING and not career_menu.visible
+
+func _process(delta: float) -> void:
+	if career_menu == null or not career_menu.visible:
+		return
+	var direction: Vector2i = controller.menu_direction()
+	if direction == Vector2i.ZERO:
+		controller_menu_dir = direction
+		return
+	if direction != controller_menu_dir:
+		controller_menu_dir = direction
+		controller_repeat = 0.38
+		career_menu.controller_move(direction)
+	else:
+		controller_repeat -= delta
+		if controller_repeat <= 0.0:
+			controller_repeat = 0.15
+			career_menu.controller_move(direction)
+
+func _handle_controller(event: InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+	if not controller.accepts(event):
+		return
+	var pressed: bool = controller.update(event)
+	if career_menu.visible:
+		var direction: Vector2i = controller.menu_direction()
+		if direction != controller_menu_dir:
+			controller_menu_dir = direction
+			controller_repeat = 0.38
+			if direction != Vector2i.ZERO:
+				career_menu.controller_move(direction)
+	if pressed or controller.movement() != Vector2.ZERO or controller.sprinting():
+		_set_controller_prompt(true)
+	if not pressed or not event is InputEventJoypadButton:
+		return
+	var button: int = event.button_index
+	if _is_goal_presentation():
+		if button in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START]:
+			_finish_goal_presentation()
+		return
+	if button == JOY_BUTTON_START:
+		career_menu.visible = not career_menu.visible
+		return
+	if career_menu.visible:
+		match button:
+			JOY_BUTTON_A: career_menu.controller_accept()
+			JOY_BUTTON_B:
+				if career_menu.current_tab != CareerMenuUI.ScreenTab.MAIN_MENU:
+					career_menu.show_tab(CareerMenuUI.ScreenTab.MAIN_MENU)
+					career_menu.controller_focus_first()
+				else:
+					career_menu.visible = false
+		return
+	if active_player == null or match_state != MatchState.PLAYING:
+		return
+	match button:
+		JOY_BUTTON_A: active_player.perform_pass()
+		JOY_BUTTON_B: active_player.perform_shoot()
+		JOY_BUTTON_X: active_player.perform_tackle()
+		JOY_BUTTON_Y: active_player.perform_jump()
+		JOY_BUTTON_LEFT_SHOULDER: switch_to_closest_home_player(true)
+		JOY_BUTTON_BACK: switch_to_next_suitable_home_player()
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_handle_controller(event)
+		return
+	if event is InputEventKey and event.pressed:
+		_set_controller_prompt(false)
 	# Handle Q / Tab / ESC at root _input level so GUI focus on HUD never swallows Tab or Q!
 	if event is InputEventKey and event.pressed and not event.echo:
 		if _is_goal_presentation():
@@ -951,7 +1060,7 @@ func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
 	_transition_to_state(MatchState.GOAL_CELEBRATION, last_event_message)
 	_freeze_goal_world()
 	goal_panel.show()
-	goal_banner.text = last_event_message + "\n[Leertaste / Enter] Überspringen"
+	goal_banner.text = last_event_message + "\n" + _skip_hint()
 
 
 func _closest_to_point(team: Array[Player], point: Vector3, exclude: Player = null) -> Player:
@@ -999,7 +1108,7 @@ func _process_goal_presentation(delta: float) -> void:
 		if goal_elapsed >= 2.3:
 			if goal_presentation_enabled and goal_presentation.begin_replay(self):
 				_transition_to_state(MatchState.GOAL_REPLAY)
-				goal_banner.text = "TORWIEDERHOLUNG · ZEITLUPE\n[Leertaste / Enter] Überspringen"
+				goal_banner.text = "TORWIEDERHOLUNG · ZEITLUPE\n" + _skip_hint()
 				_update_replay_camera()
 			else:
 				_finish_goal_presentation()
@@ -1134,7 +1243,7 @@ func _update_hud() -> void:
 				int(active_player.current_stamina)
 			]
 		var state_tag := get_match_state_name(match_state)
-		score_label.text = "OpenFootball3D v1.3 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
+		score_label.text = "OpenFootball3D v1.4 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
 			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
