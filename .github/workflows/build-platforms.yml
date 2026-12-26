@@ -1,0 +1,285 @@
+name: OpenFootball3D - Windows and Linux builds
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-platforms.yml'
+      - 'project.godot'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'assets/**'
+      - 'packaging/**'
+      - 'export_presets.cfg'
+permissions:
+  contents: read
+concurrency:
+  group: openfootball3d-build-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  GODOT_VERSION: '4.7.2'
+  SOURCE_TAG: v1.6.0-deb1
+  SOURCE_ZIP: OpenFootball3D_v1.6_Quellcode.zip
+  SOURCE_SHA256: e0054f74607f05cb15eadaf456ce739f8f55c9a3efd8328a1a7cc824a842d83b
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      archive: ${{ steps.source.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select exact game source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' project.godot)
+          # Current GitHub main is older than the published 1.6 game. Use its
+          # verified release source archive until main contains the new code.
+          if dpkg --compare-versions "${version:-0}" lt 1.6.0; then
+            gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$SOURCE_ZIP"
+            echo "$SOURCE_SHA256  $SOURCE_ZIP" | sha256sum -c -
+            mv "$SOURCE_ZIP" source.zip
+            echo 'version=1.6.0' >> "$GITHUB_OUTPUT"
+            echo 'archive=true' >> "$GITHUB_OUTPUT"
+          else
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            mkdir -p staging/OpenFootball3D
+            git archive HEAD | tar -xf - -C staging/OpenFootball3D
+            (cd staging && zip -qr ../source.zip OpenFootball3D)
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo 'archive=false' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-game-source
+          path: source.zip
+          if-no-files-found: error
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-game-source
+      - name: Install official Godot and matching Windows export template
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "$env:GODOT_VERSION-stable"
+          $editorZip = "Godot_v${tag}_win64.exe.zip"
+          $templateZip = "Godot_v${tag}_export_templates.tpz"
+          gh release download $tag --repo godotengine/godot-builds --pattern $editorZip --pattern $templateZip
+          if ($LASTEXITCODE -ne 0) { throw 'Official Godot download failed' }
+          Expand-Archive $editorZip -DestinationPath engine
+          Copy-Item $templateZip templates.zip
+          Expand-Archive templates.zip -DestinationPath export
+          $tpl = Join-Path $env:APPDATA "Godot/export_templates/$env:GODOT_VERSION.stable"
+          New-Item -ItemType Directory -Force $tpl | Out-Null
+          Copy-Item export/templates/windows_release_x86_64.exe $tpl
+          $godot = (Get-ChildItem engine -Recurse -Filter '*_console.exe' | Select-Object -First 1).FullName
+          if (-not $godot) { throw 'Godot console binary missing' }
+          & $godot --version
+          if ($LASTEXITCODE -ne 0) { throw 'Godot unavailable' }
+          "GODOT=$godot" >> $env:GITHUB_ENV
+      - name: Export Windows x64 game
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive source.zip -DestinationPath source
+          $project = (Resolve-Path source/OpenFootball3D).Path
+          if (-not (Select-String -Path "$project/project.godot" -SimpleMatch "config/version=`"$env:VERSION`"" -Quiet)) { throw 'Incorrect game version' }
+          if (-not (Select-String -Path "$project/export_presets.cfg" -SimpleMatch 'name="Windows Desktop"' -Quiet)) {
+            Add-Content -Encoding utf8 -Path "$project/export_presets.cfg" -Value @'
+
+          [preset.1]
+          name="Windows Desktop"
+          platform="Windows Desktop"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter="tests/*,packaging/*,build/*,dist/*,*.md,.github/*"
+          export_path="build/windows/OpenFootball3D.exe"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+          script_export_mode=2
+
+          [preset.1.options]
+          custom_template/debug=""
+          custom_template/release=""
+          debug/export_console_wrapper=0
+          binary_format/embed_pck=false
+          binary_format/architecture="x86_64"
+          texture_format/s3tc_bptc=true
+          texture_format/etc2_astc=false
+          codesign/enable=false
+          application/modify_resources=true
+          application/file_version="1.6.0.0"
+          application/product_version="1.6.0.0"
+          application/product_name="OpenFootball3D"
+          application/file_description="OpenFootball3D Football Game"
+          ssh_remote_deploy/enabled=false
+          '@
+          }
+          $cfg = Get-Content "$project/export_presets.cfg" -Raw
+          $cfg = $cfg.Replace('1.6.0.0', "$env:VERSION.0")
+          Set-Content -Encoding utf8 -Path "$project/export_presets.cfg" -Value $cfg
+          & $env:GODOT --headless --editor --path $project --import
+          if ($LASTEXITCODE -ne 0) { throw 'Godot import failed' }
+          New-Item -ItemType Directory -Force portable/OpenFootball3D, dist | Out-Null
+          $out = (Resolve-Path portable/OpenFootball3D).Path
+          & $env:GODOT --headless --path $project --export-release 'Windows Desktop' "$out/OpenFootball3D.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows export failed' }
+          foreach ($file in @('OpenFootball3D.exe','OpenFootball3D.pck')) {
+            if (!(Test-Path "$out/$file") -or (Get-Item "$out/$file").Length -lt 1000000) { throw "Missing or invalid $file" }
+          }
+          Copy-Item "$project/README.md" "$out/README.md"
+          Copy-Item "$project/packaging/copyright" "$out/LICENSES.txt"
+          @'
+          OpenFootball3D - Windows 10/11 x64 (Testversion)
+          ZIP vollstaendig entpacken; OpenFootball3D.exe starten.
+          EXE und PCK muessen im selben Ordner bleiben. Spielstaende liegen unter %APPDATA%\OpenFootball3D.
+          Dieses Paket ist nicht digital signiert; Windows kann deshalb eine Warnung anzeigen.
+          Feedback: https://github.com/jogy147/OpenFootball3D/issues
+          '@ | Set-Content "$out/START-HERE.txt"
+          $smoke = Start-Process -FilePath "$out/OpenFootball3D.exe" -ArgumentList '--headless','--quit-after','120','--log-file',"$out/smoke.log" -Wait -PassThru
+          if ($smoke.ExitCode -ne 0) { throw "Windows smoke test failed: $($smoke.ExitCode)" }
+          if (Test-Path "$out/smoke.log") {
+            Get-Content "$out/smoke.log"
+            if (Select-String -Path "$out/smoke.log" -Pattern 'SCRIPT ERROR:|Failed to load|Parse Error' -Quiet) { throw 'Windows smoke test logged a game error' }
+            Remove-Item "$out/smoke.log"
+          }
+          Compress-Archive -Path portable/OpenFootball3D -DestinationPath "dist/OpenFootball3D_${env:VERSION}_Windows_x64_Portable.zip"
+      - name: Build per-user Inno Setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Could not install Inno Setup' }
+          }
+          $iss = @'
+          [Setup]
+          AppId=OpenFootball3D
+          AppName=OpenFootball3D
+          AppVersion=__VERSION__
+          AppPublisher=OpenFootball3D Project
+          AppPublisherURL=https://github.com/jogy147/OpenFootball3D
+          AppSupportURL=https://github.com/jogy147/OpenFootball3D/issues
+          DefaultDirName={localappdata}\Programs\OpenFootball3D
+          DefaultGroupName=OpenFootball3D
+          DisableProgramGroupPage=yes
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+          MinVersion=10.0
+          OutputDir=dist
+          OutputBaseFilename=OpenFootball3D___VERSION___Windows_x64_Setup
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          UninstallDisplayIcon={app}\OpenFootball3D.exe
+          CloseApplications=yes
+          [Languages]
+          Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+          [Tasks]
+          Name: "desktopicon"; Description: "Desktop shortcut"; Flags: unchecked
+          [Files]
+          Source: "portable\OpenFootball3D\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+          [Icons]
+          Name: "{autoprograms}\OpenFootball3D"; Filename: "{app}\OpenFootball3D.exe"; WorkingDir: "{app}"
+          Name: "{autodesktop}\OpenFootball3D"; Filename: "{app}\OpenFootball3D.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+          [Run]
+          Filename: "{app}\OpenFootball3D.exe"; Description: "OpenFootball3D"; Flags: nowait postinstall skipifsilent
+          '@
+          $iss.Replace('__VERSION__', $env:VERSION) | Set-Content -Encoding utf8 setup.iss
+          & $iscc setup.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          $setup = (Resolve-Path "dist/OpenFootball3D_${env:VERSION}_Windows_x64_Setup.exe").Path
+          $installDir = Join-Path $env:RUNNER_TEMP 'football-install-test'
+          $p = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',"/DIR=$installDir" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$installDir/OpenFootball3D.pck")) { throw 'Installer smoke test failed' }
+          $p = Start-Process -FilePath "$installDir/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Uninstall smoke test failed' }
+          Get-ChildItem dist -File | Sort-Object Name | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() )  $($_.Name)" } | Set-Content -Encoding ascii dist/Windows_SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-game-source
+      - name: Install official matching Linux tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GODOT_VERSION-stable"
+          gh release download "$tag" --repo godotengine/godot-builds --pattern "Godot_v${tag}_linux.x86_64.zip" --pattern "Godot_v${tag}_export_templates.tpz"
+          unzip -q "Godot_v${tag}_linux.x86_64.zip" -d engine
+          chmod +x "engine/Godot_v${tag}_linux.x86_64"
+          echo "GODOT_BIN=$PWD/engine/Godot_v${tag}_linux.x86_64" >> "$GITHUB_ENV"
+          unzip -q "Godot_v${tag}_export_templates.tpz" templates/linux_release.x86_64 -d export
+          mkdir -p "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+          cp export/templates/linux_release.x86_64 "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable/"
+          chmod +x "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable/linux_release.x86_64"
+      - name: Build and verify Debian package from identical source
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q source.zip -d source
+          cd source/OpenFootball3D
+          grep -Fx "config/version=\"$VERSION\"" project.godot
+          "$GODOT_BIN" --headless --editor --path . --import
+          sed -i "s|export_templates/4.3.stable|export_templates/$GODOT_VERSION.stable|g; s|Godot Engine 4.3|Godot Engine $GODOT_VERSION|g; s|OpenFootball3D (Version 1.1)|OpenFootball3D (Version $VERSION)|g" packaging/build_deb.sh
+          bash packaging/build_deb.sh "$VERSION-1"
+          dpkg-deb --info "dist/openfootball3d_${VERSION}-1_amd64.deb"
+          (cd dist && sha256sum -c "openfootball3d_${VERSION}-1_amd64.deb.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-amd64
+          path: source/OpenFootball3D/dist/*
+          if-no-files-found: error
+  publish-windows-v16:
+    # Only the verified 1.6 archive can update its existing pre-release.
+    if: needs.prepare.outputs.archive == 'true'
+    needs: [prepare, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist
+      - name: Add tested Windows files to the existing release (leave Linux untouched)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c Windows_SHA256.txt
+          gh release upload "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" OpenFootball3D_1.6.0_Windows_x64_Setup.exe OpenFootball3D_1.6.0_Windows_x64_Portable.zip Windows_SHA256.txt
