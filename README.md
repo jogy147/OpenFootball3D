@@ -86,3 +86,46 @@ XDG_DATA_HOME=/tmp/of3d_test ~/.local/bin/godot4 --headless --path /workspaces/O
 - Test: `godot --headless --path . --fixed-fps 60 -s res://tests/verify_gameplay_v12.gd`.
 - Torjubel, Replay, frei konfigurierbare Tasten, Controller und Blender-Grafik sind noch nicht Bestandteil dieses Testzweigs.
 - Die installierte DEB-Datei 1.1.0 wird nicht durch diesen Quellcode ersetzt; der Karrierespeicherpfad bleibt unverändert.
+
+
+## Gameplay 1.3 – Torjubel und Wiederholung (separater Testzweig)
+
+- Ein Tor unterbricht das Spiel für 2,3 Sekunden Torjubel. Der letzte
+  Ballkontakt bestimmt den Torschützen bzw. die Eigentor-Anzeige; bei
+  unbekanntem Torschützen wird kein Name erfunden.
+- Danach werden bis zu acht Sekunden tatsächlicher Spielverlauf mit 0,8-facher
+  Geschwindigkeit in TV- und Tornähe-Perspektive wiedergegeben. Der Spielstand,
+  die Uhr und die realen Physikobjekte bleiben währenddessen unverändert.
+  Die Replay-Kopien sind reine Grafikobjekte ohne Physik.
+- Leertaste, Enter oder Escape überspringen Jubel und Wiederholung. In den
+  Einstellungen kann die Wiederholung ausgeschaltet werden (Jubel bleibt).
+- Anschließend erhält die Gegenseite den Anstoß. Kein alter Eckball-Schütze
+  und keine alten Eckball-Empfänger werden übernommen.
+- Der Replay-Puffer speichert grafische Posen 20-mal pro Sekunde; er unterstützt
+  die prozeduralen Gelenke und generische Godot-Skeleton3D-Knochenposen.
+- Für späteren Blender-Import: Ein Skeleton3D muss im visuellen Spielerbaum
+  liegen und vor `GoalPresentation.configure()` vorhanden sein. Nach Austausch
+  der Spieler-Grafik müssen die Tracks neu konfiguriert werden. Die
+  Jubelanimation verwendet bis zur Integration der echten Animationen die
+  vorhandene prozedurale Figur.
+
+### Tests
+
+```bash
+# Isolierter Testpfad: reguläre Karrieredaten werden nicht berührt.
+export XDG_DATA_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME="$(mktemp -d)"
+godot --headless --path . --editor --import --quit
+godot --headless --path . --fixed-fps 60 -s res://tests/verify_v01.gd
+godot --headless --path . --fixed-fps 60 -s res://tests/verify_gameplay_v12.gd
+godot --headless --path . --fixed-fps 60 -s res://tests/verify_goal_replay_v13.gd
+```
+
+Die drei Testdateien prüfen alte Funktionalität, 100 Eckbälle sowie echte
+Torerkennung, Wiedergabe gespeicherter Ball-/Spielerpositionen und
+23-Knochen-Posen anhand eines künstlichen Test-Skeletts, automatische und
+manuelle Fortsetzung, Wiederholung aus, Eigentor, doppelte Torereignisse und
+unveränderten Spielstand/Uhr während Replay. Die AGY-Modelle selbst sind
+noch nicht in diesem Zweig enthalten. Ein grafischer Test auf der Intel HD 620,
+die tatsächliche Qualität des neuen Stadions, die AGY-Animationen und
+Zuschauerjubel-Ton stehen noch aus.

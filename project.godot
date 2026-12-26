@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="OpenFootball3D"
-config/description="3D-Fußballspiel mit Karrieremodus (Version 1.2 - Gameplay & Karrieremodus)"
-config/version="1.2.0"
+config/description="3D-Fußballspiel mit Karrieremodus (Version 1.3 - Torjubel und Replay)"
+config/version="1.3.0"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="OpenFootball3D"
 run/main_scene="res://scenes/main.tscn"

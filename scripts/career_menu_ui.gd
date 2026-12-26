@@ -5,6 +5,7 @@ signal start_match_requested()
 signal quick_sim_match_requested()
 signal friendly_match_requested(home_idx: int, away_idx: int)
 signal match_duration_changed(minutes: int)
+signal goal_replay_changed(enabled: bool)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
 enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS }
@@ -104,7 +105,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.2"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.3"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -260,6 +261,13 @@ func _build_settings_panel() -> void:
 	)
 	zoom_hbox.add_child(zoom_opt)
 
+	var replay := CheckButton.new()
+	replay.name = "GoalReplayToggle"
+	replay.text = "Torwiederholungen anzeigen (überspringbar)"
+	replay.button_pressed = true
+	replay.toggled.connect(func(enabled: bool) -> void: goal_replay_changed.emit(enabled))
+	vbox.add_child(replay)
+
 	var duration_row := HBoxContainer.new()
 	var duration_label := Label.new()
 	duration_label.text = "Spieldauer (reine Spielzeit):"
@@ -305,7 +313,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.2 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.3 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -554,7 +562,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.2 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.3 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
