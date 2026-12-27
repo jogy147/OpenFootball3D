@@ -179,6 +179,7 @@ func _run_all_tests() -> void:
 		quit(1)
 		return
 
+	main.events.take_kick("shoot") # The human takes the corner himself
 	for i in range(35):
 		await physics_frame
 		if main.match_state == GameManager.MatchState.PLAYING:
@@ -260,6 +261,9 @@ func _run_all_tests() -> void:
 	# --------------------------------------------------------------------------
 	# TEST 6: Goal Detection & KICK_OFF State Transition
 	# --------------------------------------------------------------------------
+	main.events.fouls_enabled = false # A chance foul before this would stop play
+	if main.match_state != GameManager.MatchState.PLAYING:
+		main._transition_to_state(GameManager.MatchState.PLAYING)
 	for hp in main.home_players:
 		hp.ai_enabled = false
 	for ap in main.away_players:

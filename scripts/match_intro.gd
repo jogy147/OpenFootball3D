@@ -72,32 +72,25 @@ func _update_players(delta: float) -> void:
 				walker.player.visual.trigger_art_action("celebrate_fist_pump")
 
 
+# One long drone flight: over the town, across the roof, down to the teams.
 func _update_camera() -> void:
 	if camera == null:
 		return
-	var hold := elapsed - arrival
-	if elapsed < 5.0:
-		# 1. The choreo unfolds on the main stand.
-		var t := smoothstep(0.0, 5.0, elapsed)
-		camera.fov = 52.0
-		camera.global_position = Vector3(lerpf(-7.0, 0.0, t), lerpf(9.0, 7.0, t), lerpf(8.0, 1.0, t))
-		camera.look_at(Vector3(0.0, 5.0, -31.0))
-	elif elapsed < 10.5:
-		# 2. Next to the tunnel while the teams come out.
-		var t := (elapsed - 5.0) / 5.5
-		camera.fov = 48.0
-		camera.global_position = Vector3(lerpf(7.0, 5.5, t), 1.9, lerpf(-15.0, -9.5, t))
-		camera.look_at(Vector3(0.0, 1.5, lerpf(-23.5, -18.0, t)))
-	elif hold < -0.8:
-		# 3. Along the row, face to face.
-		var t := smoothstep(0.0, 1.0, (elapsed - 10.5) / maxf(arrival - 0.8 - 10.5, 0.1))
-		var x := lerpf(-10.5, 9.0, t)
-		camera.fov = 42.0
-		camera.global_position = Vector3(x, 1.75, ROW_Z + 6.2)
-		camera.look_at(Vector3(x - 1.2, 1.25, ROW_Z))
-	else:
-		# 4. Both teams in front of the choreo.
-		var t := smoothstep(0.0, HOLD_SECONDS, hold + 0.8)
-		camera.fov = 50.0
-		camera.global_position = Vector3(0.0, lerpf(3.2, 5.0, t), lerpf(4.0, 8.0, t))
-		camera.look_at(Vector3(0.0, 3.4, -20.0))
+	var shots := [ # time, position, point looked at, field of view
+		[0.0, Vector3(150, 105, 185), Vector3(0, 0, -20), 50.0],
+		[4.5, Vector3(95, 82, 112), Vector3(0, 0, -5), 50.0],
+		[8.5, Vector3(28, 62, 58), Vector3(0, 0, -6), 50.0],
+		[12.0, Vector3(0, 46, 16), Vector3(0, 0, -13), 46.0],
+		[maxf(arrival - 1.0, 13.0), Vector3(0, 30, 11), Vector3(0, 0, -12), 42.0],
+		[maxf(arrival - 1.0, 13.0) + HOLD_SECONDS + 1.0, Vector3(0, 15, 9), Vector3(0, 1.5, -12), 44.0]]
+	var i := 0
+	while i < shots.size() - 2 and elapsed >= shots[i + 1][0]:
+		i += 1
+	var a: Array = shots[i]
+	var b: Array = shots[i + 1]
+	var before: Array = shots[maxi(i - 1, 0)]
+	var after: Array = shots[mini(i + 2, shots.size() - 1)]
+	var t := clampf((elapsed - a[0]) / (b[0] - a[0]), 0.0, 1.0)
+	camera.fov = lerpf(a[3], b[3], t)
+	camera.global_position = (a[1] as Vector3).cubic_interpolate(b[1], before[1], after[1], t)
+	camera.look_at((a[2] as Vector3).cubic_interpolate(b[2], before[2], after[2], t))

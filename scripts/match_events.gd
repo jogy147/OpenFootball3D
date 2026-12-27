@@ -70,6 +70,8 @@ func check_foul(offender: Player, victim: Player, weight: float = 1.0) -> bool:
 		return false
 	var from_behind := victim.facing_direction.dot(gap.normalized()) < -0.20
 	var chance := (0.45 if from_behind else 0.24) * weight
+	if offender.talent == "fair":
+		chance *= 0.35
 	if _in_own_box(offender, victim.global_position):
 		chance *= 0.12 # Defenders are careful there
 	if randf() > chance:
@@ -171,7 +173,7 @@ func send_off(p: Player) -> void:
 # ------------------------------------------------------------------ injuries & substitutions
 
 func injure(p: Player) -> void:
-	if p.player_data in injured or p.player_data in sent_off:
+	if p.talent == "eisern" or p.player_data in injured or p.player_data in sent_off:
 		return
 	injured.append(p.player_data)
 	p.injured = true
@@ -211,6 +213,7 @@ func substitute(p: Player, data: PlayerData) -> String:
 	substitutions_left[side] -= 1
 	data.current_stamina = 100.0
 	_dress(p, data, slot, p.home_position)
+	p.came_on = true
 	p.fatigue = 0.0
 	p.injured = false
 	p.current_stamina = 100.0
@@ -354,6 +357,9 @@ func tick_kick(delta: float) -> void:
 	referee.follow(game.ball.global_position, delta)
 	game.set_piece_timer -= delta
 	if game.set_piece_timer <= 0.0:
+		if game.match_state == GameManager.MatchState.CORNER:
+			take_kick("pass" if not awaiting_kick and game.corner_variant == 0 else "shoot")
+			return
 		take_kick("shoot" if awaiting_kick or _ai_wants_to_shoot() else "pass")
 
 
@@ -364,9 +370,15 @@ func _ai_wants_to_shoot() -> bool:
 	return game.ball.global_position.distance_to(goal) < 20.0 and absf(game.ball.global_position.z) < 12.0 and randf() < 0.7
 
 
-func take_kick(kind: String) -> void:
+func take_kick(kind: String, charge: float = 0.0) -> void:
+	if game.match_state == GameManager.MatchState.CORNER:
+		_take_corner(kind, charge)
+		return
 	var taker := game.set_piece_taker
 	var penalty := game.match_state == GameManager.MatchState.PENALTY
+	var keeper := game.keeper_of(_other(taker.team_side))
+	if penalty and keeper != null:
+		keeper.penalty_instinct = 1.5
 	var human := awaiting_kick
 	awaiting_kick = false
 	game.hide_banner()
@@ -384,9 +396,132 @@ func take_kick(kind: String) -> void:
 		else:
 			var aim := Vector3(goal.x, 0.0, randf_range(1.2, 3.1) * (1.0 if randf() < 0.5 else -1.0))
 			taker.perform_shoot(aim - taker.global_position, randf_range(2.1, 2.6), 1.0)
-	elif not taker.perform_pass():
+	elif not (taker.perform_human_pass(charge) if human else taker.perform_pass()):
 		taker.perform_pass(taker.facing_direction, 10.0)
 	taker.ai_decision_cooldown = 0.8
+
+
+# ------------------------------------------------------------------ corners
+
+# Places everybody, then waits for the taker.
+func prepare_corner(side: String) -> void:
+	var spot := game.set_piece_spot
+	var x := signf(spot.x)
+	var z := signf(spot.z)
+	var taker := game.set_piece_taker
+	# Distance from the halfway line, height relative to the corner's side
+	var slots := [Vector2(24.8, -2.6), Vector2(25.2, 2.8), Vector2(22.0, 0.2), Vector2(20.8, -5.0), Vector2(21.0, 5.2),
+		Vector2(22.5, 13.0), Vector2(14.5, 2.0), Vector2(1.0, -6.0), Vector2(0.0, 5.0)]
+	var order := {"ST": 0, "MID": 1, "DEF": 2, "GK": 3}
+	var by_role := func(a: Player, b: Player) -> bool: return order.get(a.role, 1) < order.get(b.role, 1)
+	var mates := game.players_of(side).filter(func(p: Player) -> bool: return p.role != "GK" and p != taker)
+	mates.sort_custom(by_role)
+	for i in range(mini(mates.size(), slots.size())):
+		_place(mates[i], Vector3(x * slots[i].x, 0.02, z * slots[i].y))
+		_look_at(mates[i], spot)
+	var defenders := game.players_of(_other(side)).filter(func(p: Player) -> bool: return p.role != "GK")
+	defenders.sort_custom(func(a: Player, b: Player) -> bool: return order.get(a.role, 1) > order.get(b.role, 1))
+	for i in range(defenders.size()):
+		var where := Vector3(x * 4.0, 0.02, z * 2.0) # The last one waits for the counter-attack
+		if i < 7:
+			where = Vector3(x * (slots[i].x + 1.2), 0.02, z * (slots[i].y - signf(slots[i].y) * 0.7))
+		elif i == 7:
+			where = Vector3(x * 28.6, 0.02, z * 3.2) # Near post
+		elif i == 8:
+			where = Vector3(x * 17.0, 0.02, z * -2.0)
+		_place(defenders[i], where)
+		_look_at(defenders[i], spot)
+	var keeper := game.keeper_of(_other(side))
+	if keeper != null:
+		_place(keeper, Vector3(x * 29.0, 0.02, 0.0))
+		_look_at(keeper, spot)
+	if taker != null:
+		var inward := (Vector3(x * 22.0, 0.0, 0.0) - spot)
+		inward.y = 0.0
+		inward = inward.normalized()
+		taker.allow_out_of_bounds_for_set_piece = true
+		taker.global_position = Vector3(spot.x, 0.02, spot.z) - inward * 0.75
+		_look_at(taker, Vector3(x * 22.0, 0.0, 0.0))
+	_begin_waiting(side, 2.6, "Ecke!")
+	if awaiting_kick:
+		game.set_piece_timer = 20.0
+		if side == "Home" and game.controller_prompt:
+			game.goal_banner.text = "Ecke! Mit dem Stick zielen\n[B] Flanke · [A] flach · halten = weiter"
+		else:
+			game.goal_banner.text = "Ecke! Mit WASD oder Stick zielen\n[R]/[B] Flanke · [E]/[A] flach · halten = weiter"
+
+
+func _look_at(p: Player, point: Vector3) -> void:
+	var way := point - p.global_position
+	way.y = 0.0
+	if way.length() < 0.1:
+		return
+	p.facing_direction = way.normalized()
+	p.rotation.y = atan2(-way.x, -way.z)
+
+
+# Where a corner goes. Also used for the aiming line on the pitch.
+func corner_target(from: Vector3, steer: Vector2, charge: float) -> Vector3:
+	var x := signf(from.x)
+	var way := Vector3(x * 22.0, 0.0, 0.0) - from
+	way.y = 0.0
+	var inward := Vector3(-x, 0.0, -signf(from.z))
+	var wish := Vector3(steer.x, 0.0, steer.y)
+	if wish.length() > 0.3 and wish.normalized().dot(inward) > 0.05:
+		way = wish
+	var distance := 21.0 if charge <= 0.0 else lerpf(Player.SHORTEST_PASS, Player.LONGEST_PASS, charge)
+	var target := from + way.normalized() * distance
+	return Vector3(clampf(target.x, -28.5, 28.5), 0.0, clampf(target.z, -18.5, 18.5))
+
+
+func _take_corner(kind: String, charge: float) -> void:
+	var taker := game.set_piece_taker
+	var human := awaiting_kick
+	var side := game.set_piece_team
+	awaiting_kick = false
+	game.hide_banner()
+	game.goal_reset_cooldown = 0.0
+	game._transition_to_state(GameManager.MatchState.PLAYING)
+	var ball := game.ball
+	var from := Vector3(clampf(ball.global_position.x, -29.5, 29.5), 0.3, clampf(ball.global_position.z, -19.5, 19.5))
+	ball.reset_ball(from)
+	var x := signf(from.x)
+	var z := signf(from.z)
+	var target := Vector3.ZERO
+	var receiver: Player = null
+	if human:
+		var steer := taker._get_movement_input()
+		target = corner_target(from, steer, charge)
+		if kind == "pass" and charge <= 0.0 and steer.length() < 0.3:
+			receiver = game.closest_mate_to(taker, from) # Tapped without aiming: short corner
+			if receiver != null:
+				target = receiver.global_position
+	elif kind == "pass":
+		receiver = game.closest_mate_to(taker, from)
+		target = receiver.global_position if receiver != null else Vector3(x * 22.0, 0.0, z * 10.0)
+	else:
+		target = Vector3(x * randf_range(21.5, 25.0), 0.0, z * (randf_range(1.5, 4.0) if game.corner_variant == 1 else randf_range(-4.5, 0.5)))
+	if receiver == null:
+		receiver = game.closest_mate_to(taker, target)
+	var sway := 0.25 if taker.talent == "flanke" else 1.4
+	target += Vector3(randf_range(-sway, sway), 0.0, randf_range(-sway, sway))
+	var way := target - from
+	way.y = 0.0
+	if kind == "pass":
+		ball.kick(way, Ball.pass_power_for(way.length()), 0.035)
+	else:
+		ball.lob_to(target)
+	ball.restart_touch_lock = 0.25
+	ball.last_touch_team = side
+	ball.last_touch_player = taker
+	ball.intended_receiver = receiver
+	if human:
+		ball.human_pass_side = side
+	taker.allow_out_of_bounds_for_set_piece = false
+	taker.ai_decision_cooldown = 0.8
+	_look_at(taker, target)
+	if taker.visual != null:
+		taker.visual.trigger_art_action("cross_corner")
 
 
 func _other(side: String) -> String:

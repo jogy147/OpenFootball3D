@@ -1,3 +1,16 @@
+openfootball3d (1.9.0-1) unstable; urgency=medium
+
+  * Team selection and line-up before the match, specialities, league table.
+  * Club grounds, flight over the stadium, internet matches with a code.
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 17:00:00 +0100
+
+openfootball3d (1.8.1-1) unstable; urgency=medium
+
+  * Weighted passes, receivers run to the ball, human corner taker, headers.
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 15:30:00 +0100
+
 openfootball3d (1.8.0-1) unstable; urgency=medium
 
   * Half-time break, change of ends, coach menu with substitutions.

@@ -49,6 +49,7 @@ func _run() -> void:
 		if not _require(main.match_state == GameManager.MatchState.CORNER, "Corner awarded #%d" % i): return
 		var variant := main.corner_variant
 		variants[variant] = true
+		main.events.take_kick("pass" if variant == 0 else "shoot")
 		for j in range(40):
 			await physics_frame
 			if main.match_state == GameManager.MatchState.PLAYING: break

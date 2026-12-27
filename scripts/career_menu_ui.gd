@@ -3,19 +3,19 @@ class_name CareerMenuUI
 
 signal start_match_requested()
 signal quick_sim_match_requested()
-signal friendly_match_requested(home_idx: int, away_idx: int)
+signal friendly_match_requested(home_idx: int, away_idx: int, at_home: bool)
 signal match_duration_changed(minutes: int)
 signal goal_replay_changed(enabled: bool)
 signal pre_match_changed(enabled: bool)
 signal music_changed(enabled: bool)
 signal effects_changed(enabled: bool)
 signal fouls_changed(enabled: bool)
-signal network_match_requested(home_idx: int, away_idx: int)
+signal network_match_requested()
 signal fan_volume_changed(step: int)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
-enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK }
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE }
 
 var career: CareerManager = null
 var current_tab: ScreenTab = ScreenTab.MAIN_MENU
@@ -25,7 +25,7 @@ var swap_source_index: int = -1
 # Graphics Settings State (Optimized by default for Intel HD/UHD GPUs)
 var gfx_preset: String = "Intel_Optimized"
 var art_lod := "low"
-var art_stadium := "medium"
+var art_stadium := "club"         # The home club's own ground
 var gfx_show_stadium: bool = true
 var gfx_shadows: bool = false
 var gfx_cam_zoom: float = 1.0
@@ -36,11 +36,15 @@ var career_hub_panel: Control
 var settings_panel: Control
 var coach_panel: Control
 var network_panel: Control
+var preparation: MatchPreparation
+var table_panel: Control
+var league_table: LeagueTable
+var career_loaded := false      # The saved career has been read or a new one started
 var net: NetGame = null
 var network_status: Label
 var network_address: LineEdit
-var network_home: OptionButton
-var network_away: OptionButton
+var network_relay: LineEdit
+var network_teams: Label
 var network_buttons: Dictionary = {}
 
 # Coach screen (substitutions and tactics during a match)
@@ -57,13 +61,12 @@ var coach_continue: Button
 var header_label: Label
 var status_label: Label
 var standings_text: RichTextLabel
+var hub_table: LeagueTable
 var squad_list: ItemList
 var market_list: ItemList
 var club_selector: OptionButton
 var formation_selector: OptionButton
 var btn_continue_career: Button
-var friendly_home_selector: OptionButton
-var friendly_away_selector: OptionButton
 var controller_hint: Label
 var career_controller_hint: Label
 var controller_hint_enabled := false
@@ -104,6 +107,10 @@ func show_tab(tab: ScreenTab) -> void:
 		if net != null:
 			net.search_hosts(tab == ScreenTab.NETWORK)
 			_refresh_network()
+	if preparation != null:
+		preparation.visible = (tab == ScreenTab.PREPARE)
+	if table_panel != null:
+		table_panel.visible = (tab == ScreenTab.TABLE)
 	_refresh_ui()
 
 
@@ -124,6 +131,15 @@ func _build_ui() -> void:
 	_build_settings_panel()
 	_build_coach_panel()
 	_build_network_panel()
+	_build_table_panel()
+	preparation = MatchPreparation.new()
+	add_child(preparation)
+	preparation.kick_off.connect(_on_preparation_done)
+	preparation.closed.connect(func(mode: String) -> void:
+		show_tab({"career": ScreenTab.CAREER_HUB, "network": ScreenTab.NETWORK}.get(mode, ScreenTab.MAIN_MENU)))
+	preparation.team_changed.connect(func() -> void:
+		if net != null and preparation.mode == "network":
+			net.send_team())
 	controller_hint = Label.new()
 	controller_hint.position = Vector2(16, 2)
 	controller_hint.size = Vector2(1248, 24)
@@ -159,7 +175,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.8"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.9"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -170,48 +186,23 @@ func _build_main_menu_panel() -> void:
 	subtitle.modulate = Color(0.75, 0.88, 1.0)
 	vbox.add_child(subtitle)
 
-	# Quick Club Selector for Friendly Match
-	var friendly_box := HBoxContainer.new()
-	friendly_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	friendly_box.add_theme_constant_override("separation", 10)
-	vbox.add_child(friendly_box)
-
-	friendly_home_selector = OptionButton.new()
-	friendly_home_selector.custom_minimum_size = Vector2(180, 34)
-	friendly_box.add_child(friendly_home_selector)
-
-	var vs_lbl := Label.new()
-	vs_lbl.text = "vs."
-	friendly_box.add_child(vs_lbl)
-
-	friendly_away_selector = OptionButton.new()
-	friendly_away_selector.custom_minimum_size = Vector2(180, 34)
-	friendly_box.add_child(friendly_away_selector)
-
 	# 1. Freundschaftsspiel
 	var btn_friendly := Button.new()
 	btn_friendly.name = "BtnFriendlyMatch"
-	btn_friendly.text = "1. Freundschaftsspiel starten"
+	btn_friendly.text = "Freundschaftsspiel (Mannschaft & Aufstellung wählen)"
 	btn_friendly.custom_minimum_size = Vector2(0, 42)
-	btn_friendly.pressed.connect(func() -> void:
-		var h_idx := friendly_home_selector.selected if friendly_home_selector.selected >= 0 else 0
-		var a_idx := friendly_away_selector.selected if friendly_away_selector.selected >= 0 else 1
-		if h_idx == a_idx:
-			a_idx = (h_idx + 1) % 6
-		visible = false
-		friendly_match_requested.emit(h_idx, a_idx)
-	)
+	btn_friendly.pressed.connect(func() -> void: open_preparation("friendly"))
 	vbox.add_child(btn_friendly)
 
 	# 2. Neue Karriere
 	var btn_new_career := Button.new()
 	btn_new_career.name = "BtnNewCareer"
-	btn_new_career.text = "2. Neue Karriere starten (Vereinsauswahl)"
+	btn_new_career.text = "Neue Karriere starten"
 	btn_new_career.custom_minimum_size = Vector2(0, 42)
 	btn_new_career.pressed.connect(func() -> void:
 		if career != null:
-			var start_club := friendly_home_selector.selected if friendly_home_selector.selected >= 0 else 0
-			career.start_new_career(start_club)
+			career.start_new_career(maxi(preparation.club_select.selected, 0))
+			career_loaded = true
 			career.save_career()
 		show_tab(ScreenTab.CAREER_HUB)
 	)
@@ -220,26 +211,36 @@ func _build_main_menu_panel() -> void:
 	# 3. Karriere fortsetzen
 	btn_continue_career = Button.new()
 	btn_continue_career.name = "BtnContinueCareer"
-	btn_continue_career.text = "3. Karriere fortsetzen (Spielstand laden)"
+	btn_continue_career.text = "Karriere fortsetzen (Spielstand laden)"
 	btn_continue_career.custom_minimum_size = Vector2(0, 42)
 	btn_continue_career.pressed.connect(func() -> void:
 		if career != null:
-			career.load_career()
+			career_loaded = career.load_career()
 		show_tab(ScreenTab.CAREER_HUB)
 	)
 	vbox.add_child(btn_continue_career)
 
 	var btn_network := Button.new()
 	btn_network.name = "BtnNetwork"
-	btn_network.text = "Zu zweit spielen (Netzwerk)"
+	btn_network.text = "Zu zweit spielen (Internet oder Heimnetz)"
 	btn_network.custom_minimum_size = Vector2(0, 42)
 	btn_network.pressed.connect(func() -> void: show_tab(ScreenTab.NETWORK))
 	vbox.add_child(btn_network)
 
+	var btn_table := Button.new()
+	btn_table.name = "BtnTable"
+	btn_table.text = "Tabelle & Spielplan"
+	btn_table.custom_minimum_size = Vector2(0, 42)
+	btn_table.pressed.connect(func() -> void:
+		if career != null and not career_loaded and career.has_saved_career():
+			career_loaded = career.load_career()
+		show_tab(ScreenTab.TABLE))
+	vbox.add_child(btn_table)
+
 	# 4. Einstellungen
 	var btn_settings := Button.new()
 	btn_settings.name = "BtnSettings"
-	btn_settings.text = "4. Einstellungen (Grafik & Intel-GPU Profile)"
+	btn_settings.text = "Einstellungen (Grafik & Intel-GPU Profile)"
 	btn_settings.custom_minimum_size = Vector2(0, 42)
 	btn_settings.pressed.connect(func() -> void:
 		show_tab(ScreenTab.SETTINGS)
@@ -249,7 +250,7 @@ func _build_main_menu_panel() -> void:
 	# 5. Spiel beenden
 	var btn_quit := Button.new()
 	btn_quit.name = "BtnQuitGame"
-	btn_quit.text = "5. Spiel beenden"
+	btn_quit.text = "Spiel beenden"
 	btn_quit.custom_minimum_size = Vector2(0, 42)
 	btn_quit.pressed.connect(func() -> void:
 		if career != null:
@@ -390,12 +391,12 @@ func _build_settings_panel() -> void:
 	vbox.add_child(quality)
 	var stadium := OptionButton.new()
 	stadium.name = "ArtStadium"
-	for label in ["Stadion: Klein","Stadion: Mittel","Stadion: Groß"]:
+	for label in ["Stadion: passend zum Heimverein","Stadion: Klein","Stadion: Mittel","Stadion: Groß"]:
 		stadium.add_item(label)
-	stadium.select(1)
-	_remember("stadium_size", stadium)
+	stadium.select(0)
+	_remember("stadium_choice", stadium)
 	stadium.item_selected.connect(func(idx: int) -> void:
-		art_stadium = ["small","medium","large"][idx]
+		art_stadium = ["club","small","medium","large"][idx]
 		asset_quality_changed.emit(art_lod,art_stadium)
 	)
 	vbox.add_child(stadium)
@@ -424,6 +425,8 @@ func save_settings() -> void:
 	for key: String in setting_controls:
 		var control: BaseButton = setting_controls[key]
 		config.set_value("settings", key, control.selected if control is OptionButton else control.button_pressed)
+	if net != null:
+		config.set_value("network", "relay", net.relay_server)
 	if config.save(SETTINGS_PATH) != OK:
 		push_warning("Einstellungen konnten nicht gespeichert werden: " + SETTINGS_PATH)
 
@@ -432,6 +435,9 @@ func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
 		return
+	var relay := str(config.get_value("network", "relay", ""))
+	if relay != "" and net != null:
+		net.relay_server = relay
 	loading_settings = true
 	for key: String in setting_controls:
 		var value: Variant = config.get_value("settings", key, null)
@@ -442,6 +448,8 @@ func load_settings() -> void:
 				control.item_selected.emit(value)
 		elif value is bool and value != control.button_pressed:
 			control.button_pressed = value
+	if net != null:
+		network_relay.text = net.relay_server
 	set_deferred("loading_settings", false)
 
 
@@ -471,40 +479,54 @@ func _build_network_panel() -> void:
 	network_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	network_status.custom_minimum_size = Vector2(0, 74)
 	network_status.modulate = Color(0.85, 0.96, 0.75)
-	network_status.text = "Einer eröffnet das Spiel, der andere tritt bei. Beide müssen im selben Netzwerk sein."
+	network_status.text = "Einer eröffnet das Spiel und bekommt einen Code. Der andere tippt ihn ein."
 	rows.add_child(network_status)
 
-	_network_button(rows, "host", "Spiel eröffnen (du bist Heim)", func() -> void: net.host_game())
+	var host_row := HBoxContainer.new()
+	host_row.add_theme_constant_override("separation", 10)
+	rows.add_child(host_row)
+	_network_button(host_row, "host_online", "Internet-Spiel eröffnen", func() -> void: net.host_online())
+	_network_button(host_row, "host", "Heimnetz-Spiel eröffnen", func() -> void: net.host_game())
+	for key in ["host_online", "host"]:
+		network_buttons[key].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var join_row := HBoxContainer.new()
 	join_row.add_theme_constant_override("separation", 10)
 	rows.add_child(join_row)
 	network_address = LineEdit.new()
-	network_address.placeholder_text = "Adresse, z. B. 192.168.178.20"
+	network_address.placeholder_text = "Code, z. B. K7M-4PX"
 	network_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	network_address.text_submitted.connect(func(text: String) -> void: net.join_game(text))
+	network_address.text_submitted.connect(func(_text: String) -> void: _join())
 	join_row.add_child(network_address)
-	_network_button(join_row, "join", "Beitreten (Auswärts)", func() -> void: net.join_game(network_address.text))
+	_network_button(join_row, "join", "Beitreten", _join)
 
-	var clubs := HBoxContainer.new()
-	clubs.alignment = BoxContainer.ALIGNMENT_CENTER
-	clubs.add_theme_constant_override("separation", 10)
-	rows.add_child(clubs)
-	network_home = OptionButton.new()
-	network_away = OptionButton.new()
-	for selector: OptionButton in [network_home, network_away]:
-		selector.custom_minimum_size = Vector2(230, 36)
-	clubs.add_child(network_home)
-	var versus := Label.new()
-	versus.text = "gegen"
-	clubs.add_child(versus)
-	clubs.add_child(network_away)
-	_network_button(rows, "start", "Anpfiff!", func() -> void:
-		var away := network_away.selected
-		if away == network_home.selected:
-			away = (away + 1) % network_away.item_count
-		network_match_requested.emit(network_home.selected, away))
+	var relay_row := HBoxContainer.new()
+	rows.add_child(relay_row)
+	var relay_label := Label.new()
+	relay_label.text = "Vermittlungsserver:  "
+	relay_label.modulate = Color(0.65, 0.72, 0.82)
+	relay_row.add_child(relay_label)
+	network_relay = LineEdit.new()
+	network_relay.placeholder_text = "Name oder Adresse des Servers"
+	network_relay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	network_relay.text_changed.connect(func(text: String) -> void:
+		net.relay_server = text.strip_edges()
+		save_settings())
+	relay_row.add_child(network_relay)
+	_network_button(rows, "team", "Mannschaft & Aufstellung wählen", func() -> void: open_preparation("network"))
+	network_teams = Label.new()
+	network_teams.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(network_teams)
+	_network_button(rows, "start", "Anpfiff!", func() -> void: network_match_requested.emit())
 	_network_button(rows, "leave", "Verbindung trennen", func() -> void: net.leave("Verbindung getrennt."))
 	_network_button(rows, "back", "Zurück zum Hauptmenü", func() -> void: show_tab(ScreenTab.MAIN_MENU))
+
+
+func _join() -> void:
+	var code := NetGame.read_code(network_address.text)
+	if code != "":
+		net.join_online(code)
+	else:
+		net.join_game(network_address.text)
 
 
 func _network_button(parent: Container, key: String, text: String, action: Callable) -> void:
@@ -520,26 +542,72 @@ func setup_network(p_net: NetGame) -> void:
 	net = p_net
 	net.status_changed.connect(func(text: String) -> void: network_status.text = text)
 	net.connection_changed.connect(_refresh_network)
+	network_relay.text = net.relay_server
 
 
 func _refresh_network() -> void:
 	if network_buttons.is_empty() or net == null or career == null:
 		return
-	if network_home.item_count == 0:
-		for club in career.clubs:
-			network_home.add_item(club.team_name)
-			network_away.add_item(club.team_name)
-		network_away.select(1)
 	if net.found_host != "" and network_address.text == "":
 		network_address.text = net.found_host
-	var online := net.is_online()
+	var online := net.is_online() or net.is_connecting()
+	network_buttons["host_online"].disabled = online
+	network_relay.editable = not online
 	network_buttons["host"].disabled = online
 	network_buttons["join"].disabled = online
 	network_address.editable = not online
 	network_buttons["leave"].disabled = not online
 	network_buttons["start"].disabled = not (net.is_host() and net.guest_id != 0)
-	network_home.disabled = net.is_guest()
-	network_away.disabled = net.is_guest()
+	var mine := my_network_team().team_name
+	var other := net.other_team.team_name if net.other_team != null else "?"
+	network_teams.text = "Du: %s" % mine if not online else ("%s (Heim)  gegen  %s" % [mine, other] if net.is_host() else "%s (Heim)  gegen  %s" % [other, mine])
+
+
+func open_preparation(mode: String) -> void:
+	preparation.open(career, mode)
+	show_tab(ScreenTab.PREPARE)
+
+
+func my_network_team() -> TeamData:
+	return preparation.team_for(maxi(preparation.club_select.selected, 0), career)
+
+
+func _on_preparation_done(mode: String, club: int, opponent: int, at_home: bool) -> void:
+	if mode == "network":
+		show_tab(ScreenTab.NETWORK)
+		return
+	visible = false
+	if mode == "career":
+		start_match_requested.emit()
+	else:
+		friendly_match_requested.emit(club, opponent, at_home)
+
+
+func _build_table_panel() -> void:
+	table_panel = CenterContainer.new()
+	table_panel.name = "TablePanel"
+	table_panel.custom_minimum_size = Vector2(1280, 720)
+	table_panel.size = Vector2(1280, 720)
+	table_panel.hide()
+	add_child(table_panel)
+	var rows := VBoxContainer.new()
+	rows.custom_minimum_size = Vector2(860, 640)
+	rows.add_theme_constant_override("separation", 14)
+	table_panel.add_child(rows)
+	league_table = LeagueTable.new()
+	league_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(league_table)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	rows.add_child(buttons)
+	for entry in [["Zur Karriere", ScreenTab.CAREER_HUB], ["Hauptmenü", ScreenTab.MAIN_MENU]]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.custom_minimum_size = Vector2(0, 44)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var target: ScreenTab = entry[1]
+		button.pressed.connect(func() -> void: show_tab(target))
+		buttons.add_child(button)
 
 
 # The guest coaches the away team.
@@ -651,8 +719,8 @@ func _refresh_coach(focus: Player = null) -> void:
 			marks += "  VERLETZT"
 		if int(events.yellow_cards.get(p.player_data, 0)) > 0:
 			marks += "  Gelb"
-		var index := coach_pitch_list.add_item("%-3s  #%02d  %s   Stärke %d   Kraft %d%%%s" % [p.role, p.shirt_number, p.player_data.player_name,
-			p.player_data.get_overall_rating(), roundi(100.0 - p.fatigue), marks])
+		var index := coach_pitch_list.add_item("%-3s  #%02d  %s   %d   ★ %s   Kraft %d%%%s" % [p.role, p.shirt_number, p.player_data.player_name,
+			p.player_data.get_overall_rating(), Talents.title(p.talent), roundi(100.0 - p.fatigue), marks])
 		coach_pitch_list.set_item_metadata(index, p)
 		if p.injured:
 			coach_pitch_list.set_item_custom_fg_color(index, Color(1.0, 0.45, 0.40))
@@ -661,7 +729,7 @@ func _refresh_coach(focus: Player = null) -> void:
 		if p == focus:
 			coach_pitch_list.select(index)
 	for data: PlayerData in events.bench[side]:
-		var index := coach_bench_list.add_item("%-3s  #%02d  %s   Stärke %d" % [data.role, data.shirt_number, data.player_name, data.get_overall_rating()])
+		var index := coach_bench_list.add_item("%-3s  #%02d  %s   %d   ★ %s" % [data.role, data.shirt_number, data.player_name, data.get_overall_rating(), Talents.title(data.talent)])
 		coach_bench_list.set_item_metadata(index, data)
 		if focus != null and data.role == focus.role and coach_bench_list.get_selected_items().is_empty():
 			coach_bench_list.select(index)
@@ -722,7 +790,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.8 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.9 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -745,10 +813,7 @@ func _build_career_hub_panel() -> void:
 	btn_play.name = "BtnPlayMatch"
 	btn_play.text = "Spieltag selbst spielen (3D-Match)"
 	btn_play.custom_minimum_size = Vector2(240, 34)
-	btn_play.pressed.connect(func() -> void:
-		visible = false
-		start_match_requested.emit()
-	)
+	btn_play.pressed.connect(func() -> void: open_preparation("career"))
 	top_bar.add_child(btn_play)
 
 	var btn_sim := Button.new()
@@ -801,9 +866,12 @@ func _build_career_hub_panel() -> void:
 	cols.add_child(col_league)
 
 	var lbl_standings := Label.new()
-	lbl_standings.text = "LIGA-TABELLE & SPIELPLAN"
+	lbl_standings.text = "LIGA"
 	lbl_standings.add_theme_font_size_override("font_size", 14)
 	col_league.add_child(lbl_standings)
+	hub_table = LeagueTable.new()
+	hub_table.compact = true
+	col_league.add_child(hub_table)
 
 	standings_text = RichTextLabel.new()
 	standings_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -976,7 +1044,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.8 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.9 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
@@ -991,28 +1059,16 @@ func _refresh_ui() -> void:
 
 	if club_selector.item_count != career.clubs.size():
 		club_selector.clear()
-		friendly_home_selector.clear()
-		friendly_away_selector.clear()
 		for i in range(career.clubs.size()):
 			var cname := career.clubs[i].team_name
 			club_selector.add_item(cname, i)
-			friendly_home_selector.add_item(cname, i)
-			friendly_away_selector.add_item(cname, i)
-		friendly_home_selector.select(0)
-		friendly_away_selector.select(1)
 	club_selector.select(career.user_club_index)
 
 	# Standings & Schedule text
-	var lines := "Pl. Verein                Sp  S  U  N   Tore   Diff  Pkt\n"
-	lines += "--------------------------------------------------------\n"
-	var sorted := career.get_sorted_standings()
-	for i in range(sorted.size()):
-		var c := sorted[i]
-		var marker := "*" if c.team_id == club.team_id else " "
-		lines += "%d.%s %-20s %2d %2d %2d %2d  %2d:%-2d   %+3d   %2d\n" % [
-			i + 1, marker, c.team_name, c.played, c.wins, c.draws, c.losses,
-			c.goals_for, c.goals_against, c.get_goal_difference(), c.points
-		]
+	hub_table.show_career(career)
+	if league_table != null:
+		league_table.show_career(career)
+	var lines := ""
 	lines += "\nNächstes Pflichtspiel (Spieltag %d):\n%s vs. %s (Team-OVR: %d vs %d)\n" % [
 		mini(career.current_matchday, career.total_matchdays),
 		club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating()
@@ -1029,9 +1085,9 @@ func _refresh_ui() -> void:
 		var slot_tag := "START-11" if i < 11 else "BANK    "
 		if p.matches_out > 0:
 			slot_tag = "%s %d Sp." % [p.out_reason.to_upper(), p.matches_out]
-		var entry := "[%s] #%02d (%s) %-14s | OVR %d | Wert: %.2fM | %dJ." % [
+		var entry := "[%s] #%02d (%s) %-14s | OVR %d | ★ %s | %.2fM | %dJ." % [
 			slot_tag, p.shirt_number, p.role, p.player_name,
-			p.get_overall_rating(), float(p.market_value) / 1000000.0, p.contract_years
+			p.get_overall_rating(), Talents.title(p.talent), float(p.market_value) / 1000000.0, p.contract_years
 		]
 		squad_list.add_item(entry)
 	if selected_squad_index >= 0 and selected_squad_index < squad_list.item_count:
@@ -1041,8 +1097,8 @@ func _refresh_ui() -> void:
 	market_list.clear()
 	for i in range(career.transfer_market.size()):
 		var tp := career.transfer_market[i]
-		var m_entry := "[%s] %-15s | OVR %d | %.2f Mio EUR (Gehalt: %dk)" % [
-			tp.role, tp.player_name, tp.get_overall_rating(),
+		var m_entry := "[%s] %-15s | OVR %d | ★ %s | %.2f Mio EUR (%dk)" % [
+			tp.role, tp.player_name, tp.get_overall_rating(), Talents.title(tp.talent),
 			float(tp.market_value) / 1000000.0, int(tp.wage / 1000)
 		]
 		market_list.add_item(m_entry)

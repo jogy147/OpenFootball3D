@@ -108,6 +108,15 @@ func swap_lineup_players(idx_a: int, idx_b: int) -> bool:
 	return true
 
 
+# Own line-up and formation, same players
+func copy() -> TeamData:
+	var other := TeamData.new(team_id, team_name, short_name, primary_color, shorts_color, socks_color)
+	other.gk_color = gk_color
+	other.set_formation(formation_name)
+	other.squad = squad.duplicate()
+	return other
+
+
 func get_total_wage_bill() -> int:
 	var sum_wages := 0
 	for p in squad:
@@ -197,6 +206,7 @@ func load_from_dict(d: Dictionary) -> void:
 			for item in s_arr:
 				if typeof(item) == TYPE_DICTIONARY:
 					squad.append(PlayerData.from_dict(item))
+			Talents.hand_out(squad, posmod(hash(team_id), 5))
 
 
 static func create_preset_team(
@@ -234,5 +244,6 @@ static func create_preset_team(
 		var age := 19 + ((i * 3) % 12)
 		var pd := PlayerData.new(p_name_str, numbers[i], role, spd, sta, sht, pas, ctl, age)
 		team.squad.append(pd)
+	Talents.hand_out(team.squad, posmod(hash(p_id), 5))
 
 	return team

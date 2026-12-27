@@ -17,12 +17,16 @@ var possession_age := 0.0
 var possession_lock := 0.0
 var pickup_lock := 0.0
 var intended_receiver: Node3D = null
+var high_ball := false     # A cross that can be headed
+var human_pass_side := ""   # Whoever receives a human pass is controlled next
 
 func take_control(owner: Node3D) -> void:
 	controlled_by = owner
 	possession_age = 0.0
 	possession_lock = 1.05
 	intended_receiver = null
+	human_pass_side = ""
+	high_ball = false
 	last_touch_player = owner
 	last_touch_team = owner.get("team_side")
 	sleeping = false
@@ -34,6 +38,8 @@ func release_control(wait: float = 0.20) -> void:
 	possession_lock = 0.0
 	pickup_lock = wait
 	intended_receiver = null
+	human_pass_side = ""
+	high_ball = false
 
 const Art = preload("res://scripts/football_art.gd")
 var art_ball: Node3D
@@ -144,6 +150,23 @@ func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
 	linear_velocity = Vector3(damped.x, maxf(0.0, linear_velocity.y * 0.2), damped.z)
 	var impulse := dir_norm * power + Vector3.UP * upward_lift
 	apply_central_impulse(impulse)
+
+
+# Impulse for a flat pass that reaches the given distance still rolling at about 4.5 m/s
+# (measured on this pitch, not calculated).
+static func pass_power_for(distance: float) -> float:
+	return 2.85 + clampf(distance, 2.0, 34.0) * 0.285
+
+
+# High ball that comes down at the target.
+func lob_to(target: Vector3) -> void:
+	release_control()
+	var way := target - global_position
+	way.y = 0.0
+	var seconds := 0.9 + way.length() * 0.036
+	var fall := 1.0 - exp(-linear_damp * seconds)
+	high_ball = true
+	linear_velocity = way * linear_damp / fall + Vector3.UP * (9.8 * seconds / fall - 9.8 / linear_damp)
 
 
 func reset_ball(new_position: Vector3 = spawn_position) -> void:

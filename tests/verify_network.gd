@@ -4,6 +4,7 @@ var passed := 0
 var failed := 0
 var game: GameManager
 var role := ""
+var online := false # Through the relay server instead of directly
 const S := GameManager.MatchState
 
 
@@ -35,6 +36,7 @@ func pause(seconds: float) -> void:
 
 func run() -> void:
 	role = OS.get_cmdline_user_args()[0]
+	online = OS.get_cmdline_user_args().size() > 1
 	seed(5)
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as GameManager
 	root.add_child(game)
@@ -49,9 +51,19 @@ func run() -> void:
 
 
 func run_host() -> void:
-	check(game.net.host_game(), "Match opened")
+	if online:
+		game.net.relay_server = "127.0.0.1"
+		check(game.net.host_online(), "Match opened")
+		check(await wait_until(func() -> bool: return not game.net.is_connecting(), 5.0) and game.net.room_code.length() == 6, "Relay gives a code")
+		var file := FileAccess.open(OS.get_cmdline_user_args()[1], FileAccess.WRITE)
+		file.store_string(NetGame.show_code(game.net.room_code).to_lower())
+		file.close()
+	else:
+		check(game.net.host_game(), "Match opened")
 	check(await wait_until(func() -> bool: return game.net.guest_id != 0, 20.0), "Guest arrived")
-	game._on_start_network_match(0, 1)
+	await wait_until(func() -> bool: return game.net.other_team != null, 5.0)
+	check(game.net.other_team != null and game.net.other_team.team_id == "hamburg_nord", "Guest brings his own team")
+	game._on_start_network_match(0, -1)
 	game.events.fouls_enabled = false
 	check(game.net.hosting_match() and game.away_active != null, "Guest has a player")
 	for p in game.home_players + game.away_players:
@@ -103,7 +115,21 @@ func run_host() -> void:
 
 func run_guest() -> void:
 	await pause(1.0)
-	check(game.net.join_game("127.0.0.1"), "Joining")
+	game.career_menu.preparation.open(game.career, "network")
+	game.career_menu.preparation.club_select.select(2)
+	game.career_menu.preparation._on_club_changed()
+	if online:
+		game.net.relay_server = "localhost"
+		check(NetGame.read_code("192.168.1.2") == "" and NetGame.read_code("k7m-4px") == "K7M4PX", "Codes and addresses are told apart")
+		game.net.join_online("ZZZZZZ")
+		check(await wait_until(func() -> bool: return "kein offenes" in game.career_menu.network_status.text, 5.0), "Wrong code is explained")
+		await wait_until(func() -> bool: return FileAccess.file_exists(OS.get_cmdline_user_args()[1]), 10.0)
+		await pause(0.3)
+		game.career_menu.network_address.text = FileAccess.get_file_as_string(OS.get_cmdline_user_args()[1])
+		game.career_menu._join()
+		check(game.net.is_connecting(), "Joining with the code")
+	else:
+		check(game.net.join_game("127.0.0.1"), "Joining")
 	check(await wait_until(func() -> bool: return game.net.guest_match(), 20.0), "Match starts here too")
 	check(await wait_until(func() -> bool: return game.active_player != null and game.active_player.team_side == "Away", 5.0), "Own player is on the away team")
 	await pause(0.6)
@@ -120,7 +146,7 @@ func run_guest() -> void:
 	await wait_until(func() -> bool: return game.ball.global_position.x < -13.0, 5.0)
 	await pause(0.3)
 	game._human_action("shoot")
-	await pause(1.0)
+	await pause(2.5)
 	await wait_until(func() -> bool: return game.match_state == S.PLAYING, 25.0) # He may have scored
 	await pause(0.3)
 	game.open_coach_menu("Trainer")

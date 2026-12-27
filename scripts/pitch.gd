@@ -15,6 +15,8 @@ var art_stadium: Node3D
 var art_lod := "low"
 var art_size := "medium"
 var show_stadium := true
+var surroundings: Node3D
+var surroundings_place := ""
 var crowd: StadiumCrowd = null
 var crowd_teams := [Color(0.10, 0.36, 0.86), Color(0.84, 0.14, 0.18), "HEIM"]
 
@@ -80,6 +82,18 @@ func _ready() -> void:
 	apply_art(art_lod, art_size)
 
 
+func set_look(look: Dictionary, host: Color, guest: Color) -> void:
+	if art_stadium != null:
+		StadiumLook.paint(art_stadium, look, host, guest)
+	if surroundings_place != look.name:
+		surroundings_place = look.name
+		if is_instance_valid(surroundings):
+			surroundings.queue_free()
+		surroundings = StadiumLook.build_surroundings(look)
+		add_child(surroundings)
+	surroundings.visible = show_stadium
+
+
 func set_crowd_teams(home: Color, away: Color, text: String) -> void:
 	crowd_teams = [home, away, text]
 	if is_instance_valid(crowd):
@@ -88,6 +102,8 @@ func set_crowd_teams(home: Color, away: Color, text: String) -> void:
 
 func set_stadium_details_visible(show_details: bool) -> void:
 	show_stadium = show_details
+	if is_instance_valid(surroundings):
+		surroundings.visible = show_details
 	if art_stadium != null:
 		art_stadium.visible = show_details
 	elif stadium_root != null:

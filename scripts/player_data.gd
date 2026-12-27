@@ -22,6 +22,7 @@ class_name PlayerData
 @export var xp: float = 0.0
 @export var matches_out: int = 0        # Injured or suspended for this many matchdays
 @export var out_reason: String = ""
+@export var talent: String = ""         # See talents.gd
 
 
 func _init(
@@ -99,7 +100,8 @@ func to_dict() -> Dictionary:
 		"contract_years": contract_years,
 		"current_stamina": current_stamina,
 		"matches_out": matches_out,
-		"out_reason": out_reason
+		"out_reason": out_reason,
+		"talent": talent
 	}
 
 
@@ -121,4 +123,5 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	p.current_stamina = float(d.get("current_stamina", 100.0))
 	p.matches_out = int(d.get("matches_out", 0))
 	p.out_reason = str(d.get("out_reason", ""))
+	p.talent = str(d.get("talent", ""))
 	return p

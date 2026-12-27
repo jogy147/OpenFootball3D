@@ -41,6 +41,9 @@ var dribble_touch_cooldown: float = 0.0
 var ai_decision_cooldown: float = 0.0
 var switch_input_grace_timer: float = 0.0
 var stumble_timer: float = 0.0          # Slowed down after a missed tackle
+var penalty_instinct := 0.0     # Runs for a moment after a penalty is taken
+var talent := ""                # Speciality, see talents.gd
+var came_on := false            # Substituted in
 var fatigue: float = 0.0                # Lowers the stamina ceiling; only a substitution brings fresh legs
 var injured: bool = false
 var contact_timer: float = 0.0
@@ -128,6 +131,8 @@ func setup_from_data(
 		attr_ball_control = data.ball_control
 		current_stamina = data.current_stamina
 		p_name_str = data.player_name
+		talent = data.talent
+		came_on = false
 		# The lineup slot decides who keeps goal. Swapping or selling players in the
 		# career menu must never leave a team without (or with two) goalkeepers.
 		if slot == 0:
@@ -146,6 +151,8 @@ func setup_from_data(
 
 func _recompute_stats_from_attributes() -> void:
 	move_speed = lerpf(3.35, 5.2, clampf((attr_speed - 40.0) / 59.0, 0.0, 1.0))
+	if talent == "sprinter":
+		move_speed *= 1.07
 	sprint_speed = move_speed * 1.34
 	pass_power = lerpf(3.3, 5.1, clampf((attr_pass_accuracy - 40.0) / 59.0, 0.0, 1.0))
 	shoot_power = lerpf(7.5, 11.5, clampf((attr_shot_power - 40.0) / 59.0, 0.0, 1.0))
@@ -223,7 +230,12 @@ func _physics_process(delta: float) -> void:
 		wants_sprint = false
 	elif is_human_controlled or simulated_input_dir.length_squared() > 0.001:
 		input_dir = _get_movement_input()
-		if is_human_controlled and team_side == "Away" and match_context != null:
+		var collects := input_dir == Vector2.ZERO and ball_ref != null and ball_ref.controlled_by == null and ball_ref.intended_receiver == self
+		if collects:
+			input_dir = _run_to_pass() # Played to the human: he meets the ball unless steered elsewhere
+		if collects:
+			wants_sprint = true
+		elif is_human_controlled and team_side == "Away" and match_context != null:
 			wants_sprint = match_context.net.guest_sprint
 		else:
 			wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT) or (is_human_controlled and match_context != null and match_context.controller_sprinting())
@@ -234,7 +246,7 @@ func _physics_process(delta: float) -> void:
 	# Stamina consumption & recovery
 	if wants_sprint and input_dir.length_squared() > 0.05 and current_stamina > 5.0:
 		var drain_rate := lerpf(6.2, 2.6, clampf((attr_stamina - 40.0) / 59.0, 0.0, 1.0))
-		current_stamina = maxf(0.0, current_stamina - drain_rate * delta)
+		current_stamina = maxf(0.0, current_stamina - drain_rate * (0.6 if talent == "dauerlaeufer" else 1.0) * delta)
 	else:
 		wants_sprint = false
 		current_stamina = minf(100.0 - fatigue, current_stamina + 3.5 * delta)
@@ -242,7 +254,7 @@ func _physics_process(delta: float) -> void:
 		# Running costs the same share of a match whatever match length is set.
 		var pace: float = match_context.match_speed_minutes_per_sec / 0.25 if match_context != null else 1.0
 		var effort := Vector2(velocity.x, velocity.z).length() * (2.1 - attr_stamina / 70.0)
-		fatigue = minf(55.0, fatigue + effort * 0.024 * pace * delta)
+		fatigue = minf(55.0, fatigue + effort * 0.024 * pace * (0.5 if talent == "dauerlaeufer" else 1.0) * delta)
 
 	if player_data != null:
 		player_data.current_stamina = current_stamina
@@ -254,7 +266,9 @@ func _physics_process(delta: float) -> void:
 	var stamina_factor := lerpf(0.76, 1.0, clampf(current_stamina / 100.0, 0.0, 1.0))
 	var current_max_speed := (sprint_speed if wants_sprint else move_speed) * stamina_factor
 	if ball_ref != null and ball_ref.controlled_by == self:
-		current_max_speed *= 0.93 if wants_sprint else 0.88
+		current_max_speed *= (0.93 if wants_sprint else 0.88) if talent != "zauberer" else 0.99
+	if came_on and talent == "joker":
+		current_max_speed *= 1.07
 	if stumble_timer > 0.0:
 		current_max_speed *= 0.35
 	if injured:
@@ -364,12 +378,17 @@ func _update_goalkeeper(delta: float) -> void:
 	elif gk_recover_timer > 0.0:
 		gk_recover_timer -= delta
 
+	penalty_instinct = maxf(0.0, penalty_instinct - delta)
+	var reaction := GK_REACTION_TIME * (0.8 if talent == "katze" else 1.0)
+	if penalty_instinct > 0.0:
+		# From the spot there is hardly time to react, except for the specialist
+		reaction = GK_REACTION_TIME * (0.9 if talent == "elferkiller" else 1.7)
 	var shot := _predict_shot()
 	if shot.is_empty():
 		gk_threat_time = 0.0
 	else:
 		gk_threat_time += delta
-		if gk_dive_timer <= 0.0 and gk_recover_timer <= 0.0 and gk_threat_time >= GK_REACTION_TIME and shot.t < 0.55:
+		if gk_dive_timer <= 0.0 and gk_recover_timer <= 0.0 and gk_threat_time >= reaction and shot.t < 0.55:
 			_start_save(shot)
 
 	if ball_ref.controlled_by == null and previous.is_finite():
@@ -420,6 +439,8 @@ func _try_save_contact(from: Vector3, to: Vector3) -> void:
 	# Hard shots and fingertips are harder to hold. Skill comes from ball control.
 	var skill := clampf((attr_ball_control - 50.0) / 45.0, 0.0, 1.0)
 	var stretch := absf(offset) / reach
+	if talent == "katze" and penalty_instinct <= 0.0:
+		skill += 0.3
 	var save_chance := 0.94 - 0.58 * stretch * stretch - clampf((speed - 17.0) / 12.0, 0.0, 1.0) * 0.24 + skill * 0.08
 	if randf() > save_chance:
 		ball_ref.linear_velocity *= 0.8 # Slips through the gloves
@@ -555,8 +576,8 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 
 	# A pass receiver meets the ball instead of waiting for it.
 	if holder == null and ball_ref.intended_receiver == self:
-		is_sprinting = dist_to_ball > 5.0
-		return _steer_towards(_interception_point(ball_pos), 0.3)
+		is_sprinting = true
+		return _run_to_pass()
 
 	# Only the selected defender presses; teammates keep their passing/marking lanes.
 	if not own_possession and match_context != null and match_context.is_closest_chaser(self):
@@ -577,6 +598,7 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 		if dist_to_ball < 1.23 and ball_ref.possession_lock <= 0.0 and ai_decision_cooldown <= 0.0:
 			ai_decision_cooldown = 0.55
 			var duel := 0.52 + (attr_ball_control - holder.attr_ball_control) * 0.006
+			duel += (0.16 if talent == "abraeumer" else 0.0) - (0.16 if holder.talent == "zauberer" else 0.0)
 			if randf() < duel:
 				if perform_tackle() and randf() < 0.4:
 					# Poked away rather than won cleanly: loose balls, throw-ins, corners.
@@ -594,6 +616,37 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 		return _steer_towards(approach, 0.35)
 
 	return _steer_towards(_tactical_target(ball_pos, attack_x, own_possession), 0.8) * (0.95 if own_possession else 0.9)
+
+
+# Full speed to the first point of the ball's path that can be reached in time.
+func _run_to_pass() -> Vector2:
+	var spot := ball_ref.global_position
+	var speed := ball_ref.linear_velocity
+	var height := spot.y
+	const STEP := 0.1
+	var time := 0.0
+	while time < 3.5:
+		var airborne := height > (1.7 if ball_ref.high_ball else 0.7) or speed.y > 1.0
+		var gap := Vector2(spot.x - global_position.x, spot.z - global_position.z).length()
+		if not airborne and maxf(0.0, gap - 0.5) <= time * sprint_speed * 0.8:
+			break
+		time += STEP
+		speed.y -= 9.8 * STEP
+		height += speed.y * STEP
+		if height < 0.22:
+			height = 0.22
+			speed.y = 0.0
+		var brake := 1.0 - (0.42 if airborne else 0.75) * STEP
+		speed.x *= brake
+		speed.z *= brake
+		spot += Vector3(speed.x, 0.0, speed.z) * STEP
+	spot.x = clampf(spot.x, -pitch_half_length + 0.5, pitch_half_length - 0.5)
+	spot.z = clampf(spot.z, -pitch_half_width + 0.5, pitch_half_width - 0.5)
+	var way := Vector2(spot.x - global_position.x, spot.z - global_position.z)
+	if way.length() < 0.35:
+		# On the spot: turn towards the ball
+		way = Vector2(ball_ref.global_position.x - global_position.x, ball_ref.global_position.z - global_position.z).limit_length(0.15)
+	return way.normalized() if way.length() >= 0.35 else way
 
 
 func _interception_point(ball_pos: Vector3) -> Vector3:
@@ -757,13 +810,44 @@ func perform_pass(custom_direction: Vector3 = Vector3.ZERO, target_distance: flo
 	ball_ref.last_touch_player = self
 	var power := pass_power
 	if target_distance > 0.0:
-		power = clampf(2.3 + target_distance * 0.18, 2.6, pass_power + 1.0)
-		dir = _with_error(dir, lerpf(7.0, 2.0, _skill(attr_pass_accuracy)))
+		power = Ball.pass_power_for(target_distance)
+		dir = _with_error(dir, lerpf(7.0, 2.0, _skill(attr_pass_accuracy)) * (0.35 if talent == "spielmacher" else 1.0))
 	ball_ref.kick(dir, power, 0.035)
 	ball_ref.intended_receiver = receiver
 	dribble_touch_cooldown = 0.25
 	if visual != null:
 		visual.trigger_pass_anim()
+	return true
+
+
+# charge 0 = tapped: the right weight for the best placed team-mate.
+# charge up to 1 = held: the player decides how far the ball goes.
+const SHORTEST_PASS := 6.0
+const LONGEST_PASS := 34.0
+
+func perform_human_pass(charge: float) -> bool:
+	if not can_interact_with_ball():
+		return false
+	var steer := _get_movement_input()
+	var aim := Vector3(steer.x, 0.0, steer.y).normalized() if steer.length() > 0.3 else facing_direction
+	var mate: Player = null
+	var way := aim
+	var distance := 9.0
+	if charge <= 0.0:
+		mate = match_context.find_best_pass_target(self, aim)
+		if mate != null:
+			way = mate.global_position + Vector3(mate.velocity.x, 0.0, mate.velocity.z) * 0.45 - global_position
+			distance = Vector2(way.x, way.z).length()
+	else:
+		distance = lerpf(SHORTEST_PASS, LONGEST_PASS, charge)
+		mate = match_context.pass_target_at(self, aim, distance)
+		if mate != null:
+			way = mate.global_position + Vector3(mate.velocity.x, 0.0, mate.velocity.z) * 0.45 - global_position
+		else:
+			mate = match_context.closest_mate_to(self, global_position + aim * distance)
+	if not perform_pass(way, distance, mate):
+		return false
+	ball_ref.human_pass_side = team_side
 	return true
 
 
@@ -812,8 +896,18 @@ func perform_shoot(custom_direction: Vector3 = Vector3.ZERO, lift: float = -1.0,
 
 	ball_ref.last_touch_team = team_side
 	ball_ref.last_touch_player = self
-	dir = _with_error(dir, lerpf(4.5, 1.6, _skill(attr_shot_power)) + pressure * 1.6)
-	ball_ref.kick(dir, shoot_power, lift if lift >= 0.0 else shoot_lift)
+	var spread := lerpf(4.5, 1.6, _skill(attr_shot_power)) + pressure * 1.6
+	var force := shoot_power
+	var to_line := pitch_half_length - global_position.x * _attack_x()
+	if talent == "knipser" and to_line < 12.0:
+		spread *= 0.45
+	elif talent == "fernschuss" and to_line >= 12.0:
+		spread *= 0.5
+		force *= 1.12
+	elif talent == "joker" and came_on:
+		spread *= 0.55
+	dir = _with_error(dir, spread)
+	ball_ref.kick(dir, force, lift if lift >= 0.0 else shoot_lift)
 	if match_context != null and match_context.has_method("register_shot"):
 		match_context.register_shot(self)
 	dribble_touch_cooldown = 0.30
@@ -856,6 +950,37 @@ func perform_tackle() -> bool:
 func _report_missed_tackle(holder: Player) -> void:
 	if match_context != null and match_context.events != null:
 		match_context.events.check_foul(self, holder)
+
+
+# Attackers head at goal or lay the ball off, defenders clear it.
+func head_ball() -> void:
+	var ball := ball_ref
+	var goal := Vector3((pitch_half_length + 0.4) * _attack_x(), 0.0, 0.0)
+	var to_goal := goal - ball.global_position
+	to_goal.y = 0.0
+	var follow := ball.human_pass_side == team_side
+	var direction := Vector3.ZERO
+	if to_goal.length() < 11.0:
+		var corner := signf(ball.global_position.z) if randf() < 0.35 else -signf(ball.global_position.z)
+		if is_human_controlled and absf(_get_movement_input().y) > 0.3:
+			corner = signf(_get_movement_input().y) # The human picks the corner
+		direction = _with_error(to_goal + Vector3(0.0, 0.0, corner * randf_range(1.2, 3.0)), lerpf(12.0, 7.0, _skill(attr_shot_power)) * (0.6 if talent == "turm" else 1.0))
+		ball.release_control(0.25)
+		ball.linear_velocity = direction.normalized() * lerpf(10.0, 14.0, _skill(attr_shot_power)) + Vector3.UP * randf_range(-2.0, 1.6)
+		match_context.register_shot(self)
+	else:
+		var defending := ball.last_touch_team != team_side
+		direction = Vector3(_attack_x(), 0.0, randf_range(-1.1, 1.1))
+		ball.release_control(0.25)
+		ball.linear_velocity = direction.normalized() * (randf_range(9.0, 13.0) if defending else 5.5) + Vector3.UP * (3.4 if defending else 0.8)
+		if follow:
+			ball.human_pass_side = team_side
+	ball.last_touch_team = team_side
+	ball.last_touch_player = self
+	facing_direction = direction.normalized()
+	rotation.y = atan2(-facing_direction.x, -facing_direction.z)
+	if visual != null:
+		visual.trigger_art_action("header_jump")
 
 
 func perform_jump() -> bool:

@@ -117,6 +117,7 @@ func _init_transfer_market() -> void:
 	transfer_market.append(PlayerData.new("Manuel NeuerJr", 12, "GK", 70.0, 85.0, 72.0, 80.0, 78.0, 25))
 	transfer_market.append(PlayerData.new("Jamal MusialaX", 20, "MID", 87.0, 83.0, 80.0, 88.0, 92.0, 21))
 	transfer_market.append(PlayerData.new("Nico SchlotterX", 24, "DEF", 80.0, 85.0, 75.0, 79.0, 78.0, 24))
+	Talents.hand_out(transfer_market)
 
 
 func _generate_schedule() -> void:
@@ -466,6 +467,7 @@ func load_career(path: String = DEFAULT_SAVE_PATH) -> bool:
 		for item in m_arr:
 			if typeof(item) == TYPE_DICTIONARY:
 				transfer_market.append(PlayerData.from_dict(item))
+		Talents.hand_out(transfer_market)
 
 	career_updated.emit()
 	return true

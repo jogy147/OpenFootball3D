@@ -33,13 +33,18 @@ func _run() -> void:
 	await physics_frame
 	# All menu operations via the viewport, including team selection.
 	tap(JOY_BUTTON_DPAD_DOWN)
-	if not require_ok(root.gui_get_focus_owner() == main.career_menu.friendly_home_selector, "Initial gamepad focus"): return
-	var first := main.career_menu.friendly_home_selector.selected
+	if not require_ok(root.gui_get_focus_owner().name == "BtnFriendlyMatch", "Initial gamepad focus"): return
+	tap(JOY_BUTTON_A)
+	var prepare := main.career_menu.preparation
+	if not require_ok(prepare.visible and root.gui_get_focus_owner() == prepare.club_select, "A opens the team selection"): return
+	var first := prepare.club_select.selected
 	tap(JOY_BUTTON_DPAD_RIGHT)
-	if not require_ok(main.career_menu.friendly_home_selector.selected != first, "Team selection with D-pad"): return
-	tap(JOY_BUTTON_DPAD_DOWN)
-	tap(JOY_BUTTON_DPAD_DOWN)
-	if not require_ok(root.gui_get_focus_owner().name == "BtnFriendlyMatch", "Focus friendly match"): return
+	if not require_ok(prepare.club_select.selected != first, "Team selection with D-pad"): return
+	for i in range(12):
+		if root.gui_get_focus_owner().name == "BtnKickOff":
+			break
+		tap(JOY_BUTTON_DPAD_DOWN)
+	if not require_ok(root.gui_get_focus_owner().name == "BtnKickOff", "Focus kick-off"): return
 	main.pre_match_enabled = false # The walk-out (1.7) has its own test
 	tap(JOY_BUTTON_A)
 	if not require_ok(not main.career_menu.visible and main.is_friendly_match, "A starts friendly match"): return

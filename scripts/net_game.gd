@@ -9,15 +9,30 @@ signal connection_changed()
 const PORT := 24555
 const DISCOVERY_PORT := 24556
 const DISCOVERY_TAG := "OpenFootball3D"
+const RELAY_PORT := 24560
+const RELAY_DEFAULT := ""              # Built-in relay server; players may enter another one
+const RELAY_MAGIC := "OF3D1 "
+const CODE_LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const HEADER := 31
 const PER_PLAYER := 8
-const RENDER_DELAY := 0.08
+const RENDER_DELAY := 0.1
 const CLIPS := ["idle", "walk", "jog", "sprint", "turn_left", "turn_right", "pass_short", "shoot_power",
 	"cross_corner", "throw_in", "tackle_slide", "header_jump", "gk_save_dive_left", "gk_save_dive_right",
 	"gk_catch_high", "celebrate_knee_slide", "celebrate_fist_pump", "disappointment"]
 
 var game: GameManager
 var _hosting := false
+var relay_server := RELAY_DEFAULT
+var room_code := ""
+var _relay_ip := ""
+var _relay_port := RELAY_PORT
+var _relay_token := ""
+var _asking: PacketPeerUDP             # Talks to the relay before the match channel exists
+var _ask_text := ""
+var _ask_time := 0.0
+var _ask_tries := 0
+var _keep_time := 0.0
+var other_team: TeamData = null      # Chosen by the other player
 var guest_id := 0                    # Host: the connected guest
 var match_active := false
 var starting := false                # Another match started from the menu ends the network match
@@ -41,7 +56,7 @@ func setup(p_game: GameManager) -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func() -> void: leave("Verbindung fehlgeschlagen. Stimmt die Adresse, und ist das Spiel dort eröffnet?"))
+	multiplayer.connection_failed.connect(func() -> void: leave("Verbindung fehlgeschlagen. Stimmt der Code oder die Adresse, und ist das Spiel noch offen?"))
 	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel verlassen."))
 	game.audio.sound_played.connect(_forward_sound)
 
@@ -97,12 +112,150 @@ func join_game(address: String) -> bool:
 	return true
 
 
+# Internet: both sides only open outgoing connections to a small relay server. The host
+# registers a code there, the guest names it, and the relay passes the packets on.
+func host_online() -> bool:
+	leave("")
+	if not _find_relay():
+		return false
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_server(0, 1) != OK:
+		status_changed.emit("Spiel konnte nicht eröffnet werden.")
+		return false
+	_hosting = true
+	multiplayer.multiplayer_peer = peer
+	_relay_token = Crypto.new().generate_random_bytes(16).hex_encode()
+	_new_code()
+	connection_changed.emit()
+	return true
+
+
+func _new_code() -> void:
+	room_code = ""
+	for byte in Crypto.new().generate_random_bytes(6):
+		room_code += CODE_LETTERS[byte % CODE_LETTERS.length()]
+	_ask("HOST %s %s" % [room_code, _relay_token])
+
+
+# Accepts "abc-234" as well as "ABC234"; anything else is a network address.
+static func read_code(text: String) -> String:
+	var code := text.to_upper().replace("-", "").replace(" ", "")
+	if code.length() != 6:
+		return ""
+	for letter in code:
+		if not letter in CODE_LETTERS:
+			return ""
+	return code
+
+
+static func show_code(code: String) -> String:
+	return code.left(3) + "-" + code.right(3)
+
+
+func join_online(code: String) -> bool:
+	leave("")
+	if not _find_relay():
+		return false
+	room_code = code
+	_ask("JOIN " + code)
+	connection_changed.emit()
+	return true
+
+
+func is_connecting() -> bool:
+	return _asking != null
+
+
+func _find_relay() -> bool:
+	var address := relay_server.strip_edges()
+	if address.is_empty():
+		status_changed.emit("Es ist noch kein Vermittlungsserver eingetragen.")
+		return false
+	_relay_port = RELAY_PORT
+	if address.count(":") == 1:
+		_relay_port = clampi(address.get_slice(":", 1).to_int(), 1, 65535)
+		address = address.get_slice(":", 0)
+	_relay_ip = address if address.is_valid_ip_address() else IP.resolve_hostname(address, IP.TYPE_IPV4)
+	if _relay_ip.is_empty():
+		status_changed.emit("Der Vermittlungsserver „%s“ wurde nicht gefunden." % address)
+		return false
+	return true
+
+
+func _ask(text: String) -> void:
+	_asking = PacketPeerUDP.new()
+	_asking.set_dest_address(_relay_ip, _relay_port)
+	_ask_text = text
+	_ask_time = 0.0
+	_ask_tries = 0
+	status_changed.emit("Verbinde mit dem Vermittlungsserver …")
+
+
+func _send_from_match_channel(text: String) -> void:
+	(multiplayer.multiplayer_peer as ENetMultiplayerPeer).host.socket_send(_relay_ip, _relay_port, (RELAY_MAGIC + text).to_ascii_buffer())
+
+
+func _process_relay(delta: float) -> void:
+	if _asking != null:
+		_ask_time -= delta
+		if _ask_time <= 0.0:
+			_ask_time = 0.7
+			_ask_tries += 1
+			if _ask_tries > 9:
+				leave("Der Vermittlungsserver antwortet nicht. Bitte später noch einmal versuchen.")
+				return
+			_asking.put_packet((RELAY_MAGIC + _ask_text).to_ascii_buffer())
+		while _asking != null and _asking.get_available_packet_count() > 0:
+			var words := _asking.get_packet().get_string_from_ascii().split(" ")
+			if words.size() == 3 and words[0] == RELAY_MAGIC.strip_edges() and words[2] == room_code:
+				_on_relay_answer(words[1])
+	elif room_code != "" and is_host():
+		# Keeps the way through the host's router open
+		_keep_time -= delta
+		if _keep_time <= 0.0:
+			_keep_time = 4.0
+			_send_from_match_channel("BIND %s %s" % [room_code, _relay_token])
+
+
+func _on_relay_answer(word: String) -> void:
+	_asking.close()
+	_asking = null
+	match word:
+		"TAKEN":
+			_new_code()
+		"NOROOM":
+			leave("Zu diesem Code gibt es kein offenes Spiel.")
+		"FULL":
+			leave("In diesem Spiel ist schon jemand.")
+		"OK":
+			if is_host():
+				_keep_time = 0.0
+				status_changed.emit("Spiel eröffnet. Dein Code:  %s\nSchick ihn deinem Mitspieler." % show_code(room_code))
+			else:
+				var peer := ENetMultiplayerPeer.new()
+				if peer.create_client(_relay_ip, _relay_port) != OK:
+					leave("Verbindung fehlgeschlagen.")
+					return
+				multiplayer.multiplayer_peer = peer
+				for i in range(3): # Must arrive before the match channel's first packet
+					_send_from_match_channel("GUEST " + room_code)
+				status_changed.emit("Spiel gefunden, verbinde …")
+			connection_changed.emit()
+
+
 func leave(reason: String) -> void:
+	if room_code != "" and is_host():
+		_send_from_match_channel("CLOSE %s %s" % [room_code, _relay_token])
+	if _asking != null:
+		_asking.close()
+		_asking = null
+	room_code = ""
 	var was_guest := guest_match()
 	match_active = false
 	_hosting = false
 	guest_id = 0
 	remote_pause = false
+	other_team = null
 	guest_direction = Vector2.ZERO
 	guest_sprint = false
 	_snapshots.clear()
@@ -149,6 +302,7 @@ func search_hosts(active: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	_process_relay(delta)
 	if _beacon == null:
 		return
 	if is_host():
@@ -172,6 +326,7 @@ func _version() -> String:
 func _on_connected() -> void:
 	status_changed.emit("Verbunden. Der Gastgeber wählt die Teams und pfeift an.")
 	_hello.rpc_id(1, _version())
+	send_team()
 	connection_changed.emit()
 
 
@@ -188,7 +343,32 @@ func _hello(version: String) -> void:
 		_refuse.rpc_id(id, "Verschiedene Versionen: Gastgeber %s, du %s. Bitte beide die gleiche installieren." % [_version(), version.left(12)])
 		return
 	guest_id = id
+	send_team.call_deferred()
 	status_changed.emit("Mitspieler ist da! Teams wählen und anpfeifen.")
+	connection_changed.emit()
+
+
+# Both sides tell each other which team they have picked, line-up included.
+func send_team() -> void:
+	if is_online() and (guest_id != 0 or is_guest()):
+		_team.rpc_id(guest_id if is_host() else 1, game.career_menu.my_network_team().to_dict())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _team(d: Dictionary) -> void:
+	var squad: Variant = d.get("squad")
+	if match_active or not squad is Array or squad.size() < 11 or squad.size() > 30:
+		return
+	if is_host() and guest_id != 0 and multiplayer.get_remote_sender_id() != guest_id:
+		return
+	var team := _team_from(d)
+	if team.squad.size() < 11:
+		return
+	team.team_name = team.team_name.left(24)
+	team.short_name = team.short_name.left(4)
+	for p in team.squad:
+		p.player_name = p.player_name.left(24)
+	other_team = team
 	connection_changed.emit()
 
 
@@ -201,6 +381,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if not is_host() or id != guest_id:
 		return
 	guest_id = 0
+	other_team = null
 	remote_pause = false
 	guest_direction = Vector2.ZERO
 	guest_sprint = false
@@ -210,7 +391,7 @@ func _on_peer_disconnected(id: int) -> void:
 		game.show_banner("Mitspieler getrennt", "Der Computer übernimmt sein Team", Color.TRANSPARENT)
 		get_tree().create_timer(3.0).timeout.connect(game.hide_banner)
 	game._pause_ball(game.is_paused())
-	status_changed.emit("Mitspieler hat die Verbindung getrennt. Warte auf Mitspieler …")
+	status_changed.emit("Mitspieler hat die Verbindung getrennt. Warte auf Mitspieler …" + ("\nCode:  " + show_code(room_code) if room_code != "" else ""))
 	connection_changed.emit()
 
 
@@ -404,14 +585,14 @@ func _open_coach(message: String) -> void:
 
 # ------------------------------------------------------------------ guest -> host
 
-func send_action(kind: String) -> void:
-	_action.rpc_id(1, kind)
+func send_action(kind: String, charge: float = 0.0) -> void:
+	_action.rpc_id(1, kind, charge)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _action(kind: String) -> void:
+func _action(kind: String, charge: float) -> void:
 	if hosting_match() and multiplayer.get_remote_sender_id() == guest_id:
-		game.guest_action(kind)
+		game.guest_action(kind, clampf(charge, 0.0, 1.0) if is_finite(charge) else 0.0)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")

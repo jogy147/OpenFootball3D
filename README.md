@@ -228,6 +228,31 @@ Sound, Performanceoptimierung. Laufanimationen sind aktuell per
 Geschwindigkeit geschaltet (kurze Überblendung), keine AnimationTree-
 BlendSpace-Implementation.
 
+## Version 1.9 – Mannschaftswahl, Besonderheiten, eigene Stadien, Internetspiel
+
+- **Vorbereitung:** Vor jedem Spiel Mannschaft, Gegner und Spielort wählen, Spieler tauschen und Formation einstellen. In der Karriere erscheint derselbe Bildschirm vor dem Spieltag.
+- **Besonderheiten (★):** Jeder der 15 Spieler eines Kaders hat eine andere: Katze, Elfmeterkiller, Abräumer, Kopfballturm, Dauerläufer, Saubermann, Eisenmann, Spielmacher, Ballzauberer, Flankengott, Balldieb, Sprinter, Knipser, Fernschütze, Joker. Anklicken zeigt die Wirkung.
+- **Tabelle & Spielplan:** im Hauptmenü, in der Vorbereitung und nach jedem Ligaspiel.
+- **Stadien:** Jeder Verein hat ein eigenes mit anderer Größe, Farbe, Tageszeit und Umgebung. In den Einstellungen lässt sich auch eine feste Größe wählen (kleiner = schneller).
+- **Einlaufen:** Drohnenflug über das Stadion bis zur Aufstellung beider Teams.
+- **Internetspiel:** Einer eröffnet und bekommt einen Code, der andere tippt ihn ein. Beide wählen ihre Mannschaft selbst. Dafür muss ein Vermittlungsserver erreichbar sein (Ordner `server/`), Spieler müssen nichts am Router einstellen. Das Heimnetz-Spiel geht weiterhin ohne Server.
+
+### Vermittlungsserver einrichten
+
+Auf einem Linux-Rechner, der aus dem Internet erreichbar ist: `sudo bash server/installieren.sh`, danach UDP-Port 24560 am Router auf diesen Rechner freigeben. Im Spiel unter *Zu zweit spielen* den Namen des Servers eintragen. Fest einbauen: `RELAY_DEFAULT` in `scripts/net_game.gd`.
+
+Tests: `verify_match_v19.gd` und `tests/verify_network.sh` (direkt und über den Vermittlungsserver)
+
+## Version 1.8.1 – Pässe dosieren, Ecken selbst schießen
+
+- **Pass:** `E`/A kurz tippen spielt den besten Mitspieler mit passender Stärke an. Gedrückt halten spielt weiter (Kraftbalken), die Richtung bestimmt die Bewegungstaste.
+- **Annahme:** Der Angespielte läuft dem Ball entgegen. Sobald er ihn hat, steuerst du ihn.
+- **Ecke:** Du steuerst den Schützen und hast 20 Sekunden Zeit. Mit WASD oder Stick zielen, `R`/B flankt hoch, `E`/A spielt flach, halten = weiter. `E` tippen ohne Richtung = kurze Ecke.
+- **Kopfbälle:** Flanken werden in der Luft entschieden. Mit W/S oder Stick wählst du die Torecke.
+- Netzwerkspiel: Beide brauchen dieselbe Version.
+
+Test: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v181.gd`
+
 ## Version 1.8 – Halbzeit, Trainer, Karten und Netzwerkspiel
 
 - **Halbzeit:** Die Spieler gehen in die Kabine, das Trainermenü öffnet sich, danach werden die Seiten getauscht.
