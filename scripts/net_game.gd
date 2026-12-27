@@ -59,6 +59,7 @@ func setup(p_game: GameManager) -> void:
 	multiplayer.connection_failed.connect(func() -> void: leave("Verbindung fehlgeschlagen. Stimmt der Code oder die Adresse, und ist das Spiel noch offen?"))
 	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel verlassen."))
 	game.audio.sound_played.connect(_forward_sound)
+	game.commentary.line_spoken.connect(func(key: String, number: int) -> void: _forward_sound("say:" + key, number, true))
 
 
 func is_online() -> bool:
@@ -403,16 +404,30 @@ func start_match() -> void:
 	guest_direction = Vector2.ZERO
 	_last_banner = []
 	_last_message = ""
-	_start.rpc_id(guest_id, game.home_team_data.to_dict(), game.away_team_data.to_dict())
+	_start.rpc_id(guest_id, game.home_team_data.to_dict(), game.away_team_data.to_dict(), game.weather_kind)
 	send_lineup()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _start(home: Dictionary, away: Dictionary) -> void:
+func _start(home: Dictionary, away: Dictionary, weather_kind: int) -> void:
 	match_active = true
 	_snapshots.clear()
 	_pause_banner = false
-	game.begin_guest_match(_team_from(home), _team_from(away))
+	game.begin_guest_match(_team_from(home), _team_from(away), weather_kind)
+
+
+# At half-time, at the end and whenever the guest opens a menu
+func send_stats() -> void:
+	if hosting_match():
+		_stats.rpc_id(guest_id, game.stats.summary(game))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _stats(data: Dictionary) -> void:
+	if not guest_match() or not data.get("rows") is Array:
+		return
+	game.guest_stats = data
+	game.career_menu.refresh_coach_stats()
 
 
 func _team_from(d: Dictionary) -> TeamData:
@@ -551,6 +566,9 @@ func _forward_sound(kind: String, value: int, home: bool) -> void:
 func _sound(kind: String, value: int, home: bool) -> void:
 	if not guest_match():
 		return
+	if kind.begins_with("say:"):
+		game.commentary.speak(kind.trim_prefix("say:"), value)
+		return
 	var crowd := game.pitch.crowd
 	match kind:
 		"anthem":
@@ -612,6 +630,8 @@ func _pause(paused: bool) -> void:
 	if not hosting_match() or multiplayer.get_remote_sender_id() != guest_id:
 		return
 	remote_pause = paused
+	if paused:
+		send_stats()
 	game._pause_ball(game.is_paused())
 	if game.match_state != GameManager.MatchState.HALF_TIME:
 		if paused:

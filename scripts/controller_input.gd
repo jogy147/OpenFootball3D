@@ -7,11 +7,13 @@ var device := -1
 var stick := Vector2.ZERO
 var held := {}
 var trigger := 0.0
+var left_trigger := 0.0
 
 func reset(release_device: bool = false) -> void:
 	stick = Vector2.ZERO
 	held.clear()
 	trigger = 0.0
+	left_trigger = 0.0
 	if release_device:
 		device = -1
 
@@ -22,7 +24,7 @@ func accepts(event: InputEvent) -> bool:
 		if event is InputEventJoypadButton and not event.pressed:
 			return false
 		if event is InputEventJoypadMotion:
-			if event.axis == JOY_AXIS_TRIGGER_RIGHT:
+			if event.axis in [JOY_AXIS_TRIGGER_RIGHT, JOY_AXIS_TRIGGER_LEFT]:
 				if event.axis_value < 0.5:
 					return false
 			elif event.axis not in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] or absf(event.axis_value) <= DEADZONE:
@@ -41,6 +43,7 @@ func update(event: InputEvent) -> bool:
 			JOY_AXIS_LEFT_X: stick.x = event.axis_value
 			JOY_AXIS_LEFT_Y: stick.y = event.axis_value
 			JOY_AXIS_TRIGGER_RIGHT: trigger = clampf(event.axis_value, 0.0, 1.0)
+			JOY_AXIS_TRIGGER_LEFT: left_trigger = clampf(event.axis_value, 0.0, 1.0)
 	return false
 
 func movement() -> Vector2:
@@ -56,6 +59,10 @@ func movement() -> Vector2:
 
 func sprinting() -> bool:
 	return bool(held.get(JOY_BUTTON_RIGHT_SHOULDER, false)) or trigger >= 0.5
+
+# Held for curled shots and chips
+func finesse() -> bool:
+	return left_trigger >= 0.4
 
 func menu_direction() -> Vector2i:
 	var d := movement()

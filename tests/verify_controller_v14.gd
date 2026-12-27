@@ -113,8 +113,9 @@ func _run() -> void:
 	main.career_menu.controller_focus_first()
 	var replay_toggle := main.career_menu.settings_panel.find_child("GoalReplayToggle", true, false) as CheckButton
 	# Navigate by gamepad focus, not mouse click.
-	for i in range(3):
-		tap(JOY_BUTTON_DPAD_DOWN)
+	for i in range(16):
+		if root.gui_get_focus_owner() != replay_toggle:
+			tap(JOY_BUTTON_DPAD_DOWN)
 	if not require_ok(root.gui_get_focus_owner() == replay_toggle, "Settings focus reached"): return
 	tap(JOY_BUTTON_A)
 	if not require_ok(not main.goal_presentation_enabled, "A toggles replay setting"): return

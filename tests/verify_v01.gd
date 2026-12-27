@@ -341,6 +341,7 @@ func _run_all_tests() -> void:
 	# Simulate 3 consecutive matchdays
 	career.record_user_match_and_simulate_rest(3, 1)
 	career.record_user_match_and_simulate_rest(1, 1)
+	career.record_user_match_and_simulate_rest(0, 1) # First cup round, does not count for the league
 	career.record_user_match_and_simulate_rest(2, 0)
 
 	if career.current_matchday != 4 or career.get_user_club().played != 3 or career.get_user_club().points != 7:

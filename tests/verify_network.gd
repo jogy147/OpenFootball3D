@@ -63,7 +63,9 @@ func run_host() -> void:
 	check(await wait_until(func() -> bool: return game.net.guest_id != 0, 20.0), "Guest arrived")
 	await wait_until(func() -> bool: return game.net.other_team != null, 5.0)
 	check(game.net.other_team != null and game.net.other_team.team_id == "hamburg_nord", "Guest brings his own team")
+	game.career_menu.preparation.weather_select.select(2) # Rain
 	game._on_start_network_match(0, -1)
+	check(game.weather.kind == 1, "Host chooses the weather")
 	game.events.fouls_enabled = false
 	check(game.net.hosting_match() and game.away_active != null, "Guest has a player")
 	for p in game.home_players + game.away_players:
@@ -173,6 +175,9 @@ func run_guest() -> void:
 	game.career_menu.visible = false
 	check(await wait_until(func() -> bool: return game.match_state == S.HALF_TIME, 25.0), "Guest sees half-time")
 	check(game.score_home == 3, "Score is the same")
+	check(game.weather.kind == 1, "Same weather for the guest")
+	check(await wait_until(func() -> bool: return game.stats_summary().get("rows", []).size() >= 10, 5.0), "Guest receives the statistics")
+	check(game.commentary._last.has("halbzeit"), "Guest hears the commentator (%s)" % ", ".join(game.commentary._last.keys()))
 	check(await wait_until(func() -> bool: return game.career_menu.visible and game.career_menu.current_tab == CareerMenuUI.ScreenTab.COACH, 25.0), "Guest gets his own half-time menu")
 	await pause(3.5)
 	game.career_menu.visible = false

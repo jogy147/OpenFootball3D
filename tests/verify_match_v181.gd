@@ -49,6 +49,7 @@ func run() -> void:
 func scene(gap: Vector3) -> Array:
 	game.career_menu.visible = false
 	game._on_start_friendly_match(0, 1)
+	game.events.offside_enabled = false # Nobody defends on the empty pitch
 	await ticks(1)
 	for p in game.home_players + game.away_players:
 		p.set_physics_process(false)

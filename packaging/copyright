@@ -47,3 +47,10 @@ License: Expat and BSD-3-Clause and Zlib
  Weitere Hinweise zu den in Godot eingebetteten Drittkomponenten (FreeType,
  mbedTLS, zlib, libpng, libvorbis/libogg) sind unter
  https://godotengine.org/license/ dokumentiert.
+
+Files: assets/audio/kommentar/*
+Copyright: none (public domain dedication)
+License: CC0-1.0
+ Spoken with the free German Piper voice "Thorsten", trained on the
+ Thorsten-Voice dataset by Thorsten Mueller, released under CC0 1.0.
+ https://www.thorsten-voice.de

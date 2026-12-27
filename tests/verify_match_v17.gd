@@ -184,18 +184,24 @@ func test_autonomous_match() -> void:
 	game._on_start_friendly_match(3, 4)
 	game.active_player.set_human_controlled(false)
 	var lost_ball := 0
+	var injuries := 0
 	var stuck := false
-	for i in range(60 * 400):
+	for i in range(60 * 600):
 		await physics_frame
 		if game.match_state == GameManager.MatchState.FULL_TIME:
 			break
 		if game.active_player.is_human_controlled:
 			game.active_player.set_human_controlled(false)
+		if game.career_menu.visible: # An injury calls the coach
+			injuries += 1
+			game.career_menu._on_coach_substitute()
+			game.career_menu.visible = false
 		var out := absf(game.ball.global_position.x) > 30.6 or absf(game.ball.global_position.z) > 20.6
 		lost_ball = lost_ball + 1 if out and game.match_state == GameManager.MatchState.PLAYING else 0
 		stuck = stuck or lost_ball > 240
 	var home: Dictionary = game.match_stats["Home"]
 	var away: Dictionary = game.match_stats["Away"]
+	print("       state %d, minute %.1f, stuck %s, injuries %d" % [game.match_state, game.match_minute, stuck, injuries])
 	print("       %d:%d, shots %d:%d, saves %d:%d" % [game.score_home, game.score_away, home.shots, away.shots, home.saves, away.saves])
 	check(game.match_state == GameManager.MatchState.FULL_TIME and not stuck, "Full match runs to the final whistle without a lost ball")
 	check(home.shots + away.shots >= 6, "Both teams create chances")

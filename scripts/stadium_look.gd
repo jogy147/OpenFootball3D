@@ -15,7 +15,31 @@ const CLUBS := {
 		"sky": Color(0.60, 0.80, 0.95), "sun": Color(1.0, 0.97, 0.88), "sun_energy": 1.2, "ambient": 0.45, "ground": Color(0.24, 0.46, 0.20), "place": "forest"},
 	"frankfurt_adler": {"name": "Skyline-Park", "size": "medium", "roof": Color(0.42, 0.42, 0.46), "steel": Color(0.80, 0.18, 0.20),
 		"sky": Color(0.86, 0.58, 0.44), "sun": Color(1.0, 0.86, 0.72), "sun_energy": 1.1, "ambient": 0.45, "ground": Color(0.32, 0.34, 0.28), "place": "skyline"},
+	"stuttgart_neckar": {"name": "Neckarblick", "size": "medium", "roof": Color(0.94, 0.94, 0.96), "steel": Color(0.80, 0.20, 0.20),
+		"sky": Color(0.55, 0.74, 0.94), "sun": Color(1.0, 0.98, 0.93), "sun_energy": 1.2, "ambient": 0.44, "ground": Color(0.34, 0.48, 0.24), "place": "forest"},
+	"leipzig_linden": {"name": "Lindenhain", "size": "medium", "roof": Color(0.74, 0.55, 0.86), "steel": Color(0.42, 0.25, 0.52),
+		"sky": Color(0.80, 0.66, 0.70), "sun": Color(1.0, 0.90, 0.80), "sun_energy": 1.1, "ambient": 0.46, "ground": Color(0.34, 0.42, 0.26), "place": "tower_city"},
+	"koeln_dom": {"name": "Domblick-Stadion", "size": "medium", "roof": Color(1.0, 0.70, 0.40), "steel": Color(0.55, 0.55, 0.58),
+		"sky": Color(0.58, 0.72, 0.86), "sun": Color(1.0, 0.98, 0.94), "sun_energy": 1.1, "ambient": 0.46, "ground": Color(0.32, 0.40, 0.28), "place": "skyline"},
+	"bremen_weser": {"name": "Weserwehr", "size": "small", "roof": Color(0.35, 0.68, 0.62), "steel": Color(0.20, 0.35, 0.35),
+		"sky": Color(0.62, 0.72, 0.78), "sun": Color(0.96, 0.97, 1.0), "sun_energy": 1.0, "ambient": 0.52, "ground": Color(0.32, 0.44, 0.30), "place": "harbour"},
+	"freiburg_wald": {"name": "Tannenkessel", "size": "small", "roof": Color(0.62, 0.34, 0.34), "steel": Color(0.38, 0.27, 0.18),
+		"sky": Color(0.50, 0.72, 0.92), "sun": Color(1.0, 0.98, 0.92), "sun_energy": 1.2, "ambient": 0.42, "ground": Color(0.20, 0.40, 0.18), "place": "mountains"},
+	"dresden_elbe": {"name": "Elbufer-Arena", "size": "medium", "roof": Color(1.0, 0.88, 0.40), "steel": Color(0.50, 0.15, 0.18),
+		"sky": Color(0.90, 0.68, 0.48), "sun": Color(1.0, 0.88, 0.74), "sun_energy": 1.1, "ambient": 0.45, "ground": Color(0.36, 0.42, 0.24), "place": "forest"},
+	"rostock_kueste": {"name": "Leuchtturmstadion", "size": "small", "roof": Color(0.70, 0.88, 0.98), "steel": Color(0.16, 0.26, 0.48),
+		"sky": Color(0.62, 0.82, 0.96), "sun": Color(1.0, 0.99, 0.96), "sun_energy": 1.2, "ambient": 0.48, "ground": Color(0.62, 0.58, 0.42), "place": "harbour"},
+	"nuernberg_burg": {"name": "Burggraben", "size": "small", "roof": Color(0.80, 0.42, 0.46), "steel": Color(0.45, 0.42, 0.40),
+		"sky": Color(0.12, 0.13, 0.22), "sun": Color(0.95, 0.97, 1.0), "sun_energy": 1.0, "ambient": 0.42, "ground": Color(0.18, 0.22, 0.16), "place": "tower_city"},
+	"kassel_loewen": {"name": "Löwengrube", "size": "small", "roof": Color(1.0, 0.52, 0.64), "steel": Color(0.40, 0.22, 0.28),
+		"sky": Color(0.55, 0.74, 0.90), "sun": Color(1.0, 0.98, 0.94), "sun_energy": 1.15, "ambient": 0.45, "ground": Color(0.28, 0.46, 0.22), "place": "forest"},
+	"harz_brocken": {"name": "Hexentanzplatz", "size": "small", "roof": Color(0.60, 0.66, 0.74), "steel": Color(0.70, 0.50, 0.14),
+		"sky": Color(0.64, 0.70, 0.78), "sun": Color(0.95, 0.96, 1.0), "sun_energy": 1.0, "ambient": 0.52, "ground": Color(0.26, 0.40, 0.22), "place": "mountains"},
 }
+
+
+const FINAL := {"name": "Finalstadion", "size": "large", "roof": Color(0.98, 0.90, 0.62), "steel": Color(0.90, 0.78, 0.40),
+	"sky": Color(0.10, 0.11, 0.24), "sun": Color(0.97, 0.98, 1.0), "sun_energy": 1.05, "ambient": 0.45, "ground": Color(0.18, 0.22, 0.18), "place": "skyline"}
 
 
 static func of(team_id: String) -> Dictionary:

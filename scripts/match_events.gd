@@ -13,6 +13,9 @@ const RED := Color(0.90, 0.10, 0.12)
 var game: GameManager
 var referee: Referee
 var fouls_enabled := true
+var offside_enabled := true
+var offside_players: Array[Player] = []  # In an offside position when the ball was last played
+var offside_x := 0.0
 var yellow_cards: Dictionary = {}   # PlayerData -> count
 var sent_off: Array[PlayerData] = []
 var injured: Array[PlayerData] = []
@@ -44,6 +47,7 @@ func begin_match() -> void:
 	sent_off.clear()
 	injured.clear()
 	_foul = {}
+	offside_players.clear()
 	awaiting_kick = false
 	half_time_menu_shown = false
 	_last_ai_change = -100.0
@@ -62,7 +66,7 @@ func begin_match() -> void:
 
 # Called for a challenge that did not win the ball. True when the referee blows.
 func check_foul(offender: Player, victim: Player, weight: float = 1.0) -> bool:
-	if not fouls_enabled or victim == null or game.match_state != GameManager.MatchState.PLAYING:
+	if not fouls_enabled or game.training.active or victim == null or game.match_state != GameManager.MatchState.PLAYING:
 		return false
 	var gap := offender.global_position - victim.global_position
 	gap.y = 0.0
@@ -111,6 +115,7 @@ func commit_foul(offender: Player, victim: Player, from_behind: bool, card: Stri
 	game.audio.play_whistle()
 	if card != "":
 		game.audio.play_gasp()
+	game.commentary.say("elfmeter" if penalty else ("foul" if card == "" else ("gelb" if card == "yellow" else "rot")))
 	game.ball.reset_ball(_foul.spot)
 	victim.visual.trigger_art_action("tackle_slide")
 	game._transition_to_state(GameManager.MatchState.FOUL, line + ("  –  ELFMETER!" if penalty else ""))
@@ -137,10 +142,47 @@ func tick_foul(delta: float) -> void:
 			if game.career_menu.visible:
 				return
 	game.hide_banner()
+	game.offside_mark.hide()
 	if _foul.penalty:
 		_setup_penalty(_foul.team)
 	else:
 		_setup_free_kick(_foul.team, _foul.spot)
+
+
+# ------------------------------------------------------------------ offside
+
+# Remembers who is offside at the moment a team-mate plays the ball.
+func note_play(passer: Player) -> void:
+	offside_players.clear()
+	if not offside_enabled or game.match_state != GameManager.MatchState.PLAYING or game.training.active or game.shootout.active:
+		return
+	var line := game.offside_line(passer.team_side)
+	offside_x = line * game.attack_sign(passer.team_side)
+	for p in game.players_of(passer.team_side):
+		if p != passer and p.global_position.x * game.attack_sign(p.team_side) > line + 0.2:
+			offside_players.append(p)
+
+
+# True when the referee stops play because this player was offside.
+func check_offside(p: Player) -> bool:
+	var guilty := p in offside_players
+	offside_players.clear()
+	if not guilty or game.match_state != GameManager.MatchState.PLAYING:
+		return false
+	game.stats.team[p.team_side]["offsides"] += 1
+	var spot := p.global_position
+	var other := _other(p.team_side)
+	_foul = {"offender": p, "victim": null, "penalty": false, "team": other, "hurt": false, "send_off": false, "card": "",
+		"spot": Vector3(clampf(spot.x, -28.5, 28.5), 0.25, clampf(spot.z, -19.0, 19.0))}
+	_foul_applied = false
+	_timer = 2.0
+	game.audio.play_whistle()
+	game.ball.reset_ball(_foul.spot)
+	game._transition_to_state(GameManager.MatchState.FOUL, "Abseits! %s" % _name(p))
+	game.show_banner("ABSEITS", "%s  –  Freistoß für %s" % [_name(p), game.team_of(other).team_name], Color.TRANSPARENT)
+	game.show_offside_line(offside_x)
+	game.commentary.say("abseits")
+	return true
 
 
 func _in_own_box(p: Player, point: Vector3) -> bool:
@@ -179,6 +221,7 @@ func injure(p: Player) -> void:
 	p.injured = true
 	var text := "%s ist verletzt!" % _name(p)
 	game.last_event_message = text
+	game.commentary.say("verletzung")
 	if p.team_side == "Away" and game.net.hosting_match():
 		if can_substitute("Away"):
 			game.net.send_condition() # He must see who is hurt
@@ -220,6 +263,7 @@ func substitute(p: Player, data: PlayerData) -> String:
 	game.roster_changed()
 	var text := "Wechsel %s: %s für %s" % [game.team_of(side).short_name, data.player_name, out.player_name]
 	game.last_event_message = text
+	game.commentary.say("wechsel")
 	return text
 
 
@@ -305,13 +349,13 @@ func _setup_free_kick(side: String, spot: Vector3) -> void:
 	_begin_waiting(side, 1.4, "Freistoß!")
 
 
-func _setup_penalty(side: String) -> void:
+func _setup_penalty(side: String, chosen: Player = null) -> void:
 	var sign_x := game.attack_sign(side)
 	var spot := Vector3(sign_x * (game.pitch.pitch_length * 0.5 - PENALTY_DISTANCE), 0.25, 0.0)
 	game._setup_set_piece(GameManager.MatchState.PENALTY, side, spot)
-	var taker: Player = null
+	var taker := chosen
 	for p in game.players_of(side):
-		if p.role != "GK" and (taker == null or p.attr_shot_power > taker.attr_shot_power):
+		if chosen == null and p.role != "GK" and (taker == null or p.attr_shot_power > taker.attr_shot_power):
 			taker = p
 	game.set_piece_taker = taker
 	# Everybody else waits outside the box.
@@ -339,7 +383,7 @@ func _begin_waiting(side: String, ai_seconds: float, title: String) -> void:
 		game.show_banner(title, "Ecke wählen und schießen oder passen", Color.TRANSPARENT)
 	elif awaiting_kick:
 		game.set_active_human_player(game.set_piece_taker)
-		game.show_banner(title, "Ecke mit Stick wählen · [B] Schuss · [A] Pass" if game.controller_prompt else "Ecke mit W/S wählen · [R] Schuss · [E] Pass", Color.TRANSPARENT)
+		game.show_banner(title, "Ecke mit Stick wählen · [B] Schuss · [LT+B] angeschnitten · [LT+A] Lupfer" if game.controller_prompt else "Ecke mit W/S · [R] Schuss · [X] angeschnitten · [V] Lupfer", Color.TRANSPARENT)
 
 
 func _place_taker(p: Player, spot: Vector3, direction: Vector3) -> void:
@@ -379,6 +423,8 @@ func take_kick(kind: String, charge: float = 0.0) -> void:
 	var keeper := game.keeper_of(_other(taker.team_side))
 	if penalty and keeper != null:
 		keeper.penalty_instinct = 1.5
+		# Most keepers pick a corner before the kick.
+		keeper.penalty_fooled = randf() < (0.25 if keeper.talent == "elferkiller" else 0.54) - 0.1 * keeper.ai_edge()
 	var human := awaiting_kick
 	awaiting_kick = false
 	game.hide_banner()
@@ -387,7 +433,14 @@ func take_kick(kind: String, charge: float = 0.0) -> void:
 	game.ball.take_control(taker)
 	game.audio.play_whistle()
 	game._transition_to_state(GameManager.MatchState.PLAYING)
-	if kind == "shoot":
+	if kind == "curl" or kind == "chip":
+		if kind == "curl":
+			taker.perform_curl()
+		elif penalty:
+			taker.perform_chip_shot(0.0)
+		else:
+			taker.perform_human_chip(charge)
+	elif kind == "shoot":
 		var goal := Vector3(game.attack_sign(taker.team_side) * 29.2, 0.0, 0.0)
 		if human:
 			taker.perform_shoot(Vector3.ZERO, 0.9 if penalty else 2.4)
@@ -395,7 +448,10 @@ func take_kick(kind: String, charge: float = 0.0) -> void:
 			taker.ai_shoot(goal, 1.2)
 		else:
 			var aim := Vector3(goal.x, 0.0, randf_range(1.2, 3.1) * (1.0 if randf() < 0.5 else -1.0))
-			taker.perform_shoot(aim - taker.global_position, randf_range(2.1, 2.6), 1.0)
+			if randf() < 0.5:
+				taker.perform_curl(aim)
+			else:
+				taker.perform_shoot(aim - taker.global_position, randf_range(2.1, 2.6), 1.0)
 	elif not (taker.perform_human_pass(charge) if human else taker.perform_pass()):
 		taker.perform_pass(taker.facing_direction, 10.0)
 	taker.ai_decision_cooldown = 0.8
@@ -512,6 +568,8 @@ func _take_corner(kind: String, charge: float) -> void:
 	else:
 		ball.lob_to(target)
 	ball.restart_touch_lock = 0.25
+	offside_players.clear()
+	game.stats._pass = {"player": taker, "side": side} # A corner can be an assist
 	ball.last_touch_team = side
 	ball.last_touch_player = taker
 	ball.intended_receiver = receiver

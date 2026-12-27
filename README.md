@@ -1,11 +1,11 @@
-# OpenFootball3D 1.6 – Linux & Windows
+# OpenFootball3D 2.0 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **1.6.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.0.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
-**[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/tag/v1.6.0-deb1)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
+**[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
-Der Quellcode hier entspricht der veröffentlichten Version 1.6. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
+Der Quellcode hier entspricht der Version 2.0. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
 
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
@@ -58,6 +58,8 @@ sudo apt remove openfootball3d
 | **`Shift`** | Sprinten (verbraucht Ausdauer) |
 | **`E`**, **`J`** oder **`Leertaste`** | Flachpass (mit Zielhilfe zum freien Mitspieler) |
 | **`R`**, **`K`** oder **`Enter`** | Torschuss |
+| **`X`** (Controller: LT + B) | Angeschnittener Schuss um Mauer oder Torwart herum |
+| **`V`** (Controller: LT + A) | Lupfer über den Torwart, weiter weg vom Tor ein hoher Ball |
 | **`F`** oder **`L`** | Zweikampf / Balleroberung (Tackle) |
 | **`C`** | Kontrollierter Sprung / Kopfball-Sprung (mit Doppelsprung-Sperre) |
 | **`Tab`** | Spielerwechsel zum **ballnächsten** geeigneten Feldspieler |
@@ -294,3 +296,16 @@ Test: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v17.
 - Steuerung, Regeln, Karriere, Grafik und Speicherpfad wie in v1.5.
 - Tests: verify_possession_v16.gd und verify_ai_flow_v16.gd sowie bisherige Regressionen.
 - Einschränkungen: Dribbling ist ein physikalisches Spielsystem, noch keine individuelle Fußkontakt-Animation. Die Zweikampflogik ist noch kein vollständiges Foul-/Schiedsrichtersystem. Menschliche Spieltests sind weiterhin erforderlich.
+
+## Version 2.0 – Pokal, zwei Ligen, Abseits, Wetter, Training, Kommentator
+
+- **Pokal:** vier Runden zwischen den Spieltagen, bei Unentschieden Verlängerung und Elfmeterschießen, Finale im eigenen Finalstadion, Pokalübergabe. Auch im Freundschaftsspiel wählbar („Unentschieden: Verlängerung + Elfmeter“).
+- **Zwei Ligen** mit je acht Vereinen, zwei Auf- und zwei Absteiger. Alte Karrieren werden übernommen: Verein, Kader und Geld bleiben, die Saison beginnt neu.
+- **Abseits** mit eingeblendeter Linie, abschaltbar. Die Abwehr verteidigt als Kette, Stürmer lauern auf ihrer Höhe.
+- **Angeschnittene Schüsse** (`X`) und **Lupfer** (`V`).
+- **Trainingsplatz:** freies Üben, Torschuss, Pässe dosieren, Freistöße, Elfmeter, Ecken.
+- **Wetter:** Im Regen rutscht der Ball weiter, im Schnee bleibt er eher liegen.
+- **Schwierigkeit:** Leicht, Normal, Schwer.
+- **Statistik** in der Halbzeit und nach dem Spiel, mit Spieler des Spiels.
+- **Kommentator:** Stimme und Text, nur Text oder aus. Eigene Aufnahmen: MP3-Dateien mit gleichem Namen nach `assets/audio/kommentar` legen, zum Beispiel `tor_traum_1.mp3`, und das Projekt einmal im Godot-Editor öffnen. Stimme ab Werk: „Thorsten“ (Thorsten Müller, CC0).
+- **Spielernamen** sind frei erfunden.

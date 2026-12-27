@@ -159,6 +159,8 @@ func test_table() -> void:
 		await physics_frame
 	game._skip_presentation()
 	var menu := game.career_menu
+	check(menu.current_tab == CareerMenuUI.ScreenTab.STATS, "Statistics come first")
+	(menu.find_child("BtnStatsNext", true, false) as Button).pressed.emit()
 	check(menu.current_tab == CareerMenuUI.ScreenTab.TABLE and menu.table_panel.visible, "Table is shown after a league match")
 	check(game.career.clubs[2].points == 3 and "2 : 0" in menu.league_table._fixtures.text or "0 : 2" in menu.league_table._fixtures.text, "Result is in the table and the list")
-	check(menu.league_table._grid.get_child_count() == 9 * 7, "Table has all six clubs")
+	check(menu.league_table._grid.get_child_count() == 9 * 9, "Table has all eight clubs")

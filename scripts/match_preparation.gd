@@ -21,6 +21,11 @@ var hint: Label
 var kick_off_button: Button
 var opponent_row: Control
 var venue_row: Control
+var weather_select: OptionButton
+var decision_select: OptionButton
+var weather_row: Control
+var decision_row: Control
+var _opened := false
 var table: LeagueTable
 var _copies := {}     # team_id -> TeamData
 
@@ -59,6 +64,15 @@ func _init() -> void:
 	venue_row = venue_select.get_parent()
 	venue_select.add_item("Heimspiel")
 	venue_select.add_item("Auswärtsspiel")
+	weather_select = _choice(left, "Wetter")
+	weather_row = weather_select.get_parent()
+	for text in ["Zufällig", "Sonne", "Regen", "Schnee"]:
+		weather_select.add_item(text)
+	weather_select.select(1)
+	decision_select = _choice(left, "Unentschieden")
+	decision_row = decision_select.get_parent()
+	decision_select.add_item("ist erlaubt")
+	decision_select.add_item("Verlängerung + Elfmeter")
 	ground_label = Label.new()
 	ground_label.modulate = Color(0.75, 0.88, 1.0)
 	left.add_child(ground_label)
@@ -139,6 +153,9 @@ func _button(parent: Control, node_name: String, text: String, action: Callable)
 func open(p_career: CareerManager, p_mode: String) -> void:
 	career = p_career
 	mode = p_mode
+	if not _opened:
+		_opened = true
+		weather_select.select(0)
 	if club_select.item_count == 0:
 		for club in career.clubs:
 			club_select.add_item(club.team_name)
@@ -156,9 +173,19 @@ func open(p_career: CareerManager, p_mode: String) -> void:
 		option.disabled = mode == "career"
 	opponent_row.visible = mode != "network"
 	venue_row.visible = mode != "network"
+	weather_row.visible = mode == "friendly"
+	decision_row.visible = mode == "friendly"
 	kick_off_button.text = "Fertig" if mode == "network" else "Anpfiff!"
 	table.show_career(career)
 	refresh()
+
+
+func wanted_weather() -> int:
+	return Weather.random_kind() if weather_select.selected == 0 else weather_select.selected - 1
+
+
+func wants_decision() -> bool:
+	return decision_select.selected == 1
 
 
 # The squad as it will play. Without own changes that is the club itself.
@@ -191,11 +218,11 @@ func refresh() -> void:
 	var team := my_team()
 	var opponent := career.clubs[maxi(opponent_select.selected, 0)]
 	match mode:
-		"career": title.text = "SPIELTAG %d  –  %s gegen %s" % [mini(career.current_matchday, career.total_matchdays), team.team_name, opponent.team_name]
+		"career": title.text = "%s  –  %s gegen %s" % ["POKAL, " + career.cup_round_name() if career.is_next_match_cup() else "SPIELTAG %d" % mini(career.current_matchday, career.total_matchdays), team.team_name, opponent.team_name]
 		"network": title.text = "DEINE MANNSCHAFT"
 		_: title.text = "%s  gegen  %s" % [team.team_name, opponent.team_name]
 	var host := team if mode == "network" or venue_select.selected == 0 else opponent
-	ground_label.text = "Stadion: %s\nStärke: %d%s" % [StadiumLook.of(host.team_id).name, team.get_team_rating(),
+	ground_label.text = "Stadion: %s\nStärke: %d%s" % [StadiumLook.FINAL.name if mode == "career" and career.is_cup_final() else StadiumLook.of(host.team_id).name, team.get_team_rating(),
 		"" if mode == "network" else "  gegen  %d" % opponent.get_team_rating()]
 	var keep := [_selected(starters), _selected(bench)]
 	starters.clear()

@@ -217,7 +217,7 @@ static func create_preset_team(
 	p_shorts: Color,
 	p_socks: Color,
 	base_ovr: float,
-	name_prefix: String
+	club_number: int
 ) -> TeamData:
 	var team := TeamData.new(p_id, p_name, p_short, p_primary, p_shorts, p_socks)
 	# 11 Starters + 4 Substitute Bench Players (15-player squad so lineup editing & selling work smoothly)
@@ -226,12 +226,6 @@ static func create_preset_team(
 		"GK", "DEF", "MID", "ST"
 	]
 	var numbers: Array[int] = [1, 3, 4, 5, 2, 8, 6, 10, 11, 9, 7, 12, 13, 16, 18]
-	var surnames: Array[String] = [
-		"Lehmann", "Schulz", "Bauer", "Vogel", "Keller",
-		"Wagner", "Fischer", "Kroos", "Brandt", "Mueller", "Richter",
-		"Sommer", "Tah", "Goretzka", "Havertz"
-	]
-
 	for i in range(roles.size()):
 		var role := roles[i]
 		var bench_penalty := -2.0 if i >= 11 else 0.0
@@ -240,7 +234,7 @@ static func create_preset_team(
 		var sht := base_ovr + bench_penalty + (6.0 if role == "ST" else (-8.0 if role == "GK" else -1.0)) + float((i * 5) % 5 - 2)
 		var pas := base_ovr + bench_penalty + (5.0 if role == "MID" else 0.0) + float((i * 7) % 5 - 2)
 		var ctl := base_ovr + bench_penalty + (4.0 if role != "GK" else -5.0) + float((i * 4) % 5 - 2)
-		var p_name_str := "%s %s" % [name_prefix, surnames[i]]
+		var p_name_str := PlayerNames.full(club_number * 15 + i)
 		var age := 19 + ((i * 3) % 12)
 		var pd := PlayerData.new(p_name_str, numbers[i], role, spd, sta, sht, pas, ctl, age)
 		team.squad.append(pd)

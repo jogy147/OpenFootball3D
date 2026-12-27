@@ -1,3 +1,14 @@
+openfootball3d (2.0.0-1) unstable; urgency=medium
+
+  * National cup with extra time, penalty shootout and trophy ceremony
+  * Two leagues with eight clubs each, promotion and relegation
+  * Offside, curled shots, chips, weather, three levels of difficulty
+  * Training ground with six exercises
+  * German commentator, statistics at half-time and full time
+  * Invented player names, no surname twice in a squad
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 18:25:17 +0100
+
 openfootball3d (1.9.0-1) unstable; urgency=medium
 
   * Team selection and line-up before the match, specialities, league table.

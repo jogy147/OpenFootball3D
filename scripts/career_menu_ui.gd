@@ -12,10 +12,14 @@ signal effects_changed(enabled: bool)
 signal fouls_changed(enabled: bool)
 signal network_match_requested()
 signal fan_volume_changed(step: int)
+signal offside_changed(enabled: bool)
+signal difficulty_changed(level: int)
+signal commentary_changed(index: int)
+signal training_requested(mode: String)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
-enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE }
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE, TRAINING, STATS }
 
 var career: CareerManager = null
 var current_tab: ScreenTab = ScreenTab.MAIN_MENU
@@ -39,6 +43,11 @@ var network_panel: Control
 var preparation: MatchPreparation
 var table_panel: Control
 var league_table: LeagueTable
+var training_panel: Control
+var stats_panel: Control
+var stats_view: StatsView
+var stats_next: ScreenTab = ScreenTab.MAIN_MENU
+var coach_stats: StatsView
 var career_loaded := false      # The saved career has been read or a new one started
 var net: NetGame = null
 var network_status: Label
@@ -111,6 +120,10 @@ func show_tab(tab: ScreenTab) -> void:
 		preparation.visible = (tab == ScreenTab.PREPARE)
 	if table_panel != null:
 		table_panel.visible = (tab == ScreenTab.TABLE)
+	if training_panel != null:
+		training_panel.visible = (tab == ScreenTab.TRAINING)
+	if stats_panel != null:
+		stats_panel.visible = (tab == ScreenTab.STATS)
 	_refresh_ui()
 
 
@@ -132,6 +145,8 @@ func _build_ui() -> void:
 	_build_coach_panel()
 	_build_network_panel()
 	_build_table_panel()
+	_build_training_panel()
+	_build_stats_panel()
 	preparation = MatchPreparation.new()
 	add_child(preparation)
 	preparation.kick_off.connect(_on_preparation_done)
@@ -171,11 +186,11 @@ func _build_main_menu_panel() -> void:
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.9"
+	title.text = "OPENFOOTBALL 3D – VERSION 2.0"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -217,6 +232,9 @@ func _build_main_menu_panel() -> void:
 		if career != null:
 			career_loaded = career.load_career()
 		show_tab(ScreenTab.CAREER_HUB)
+		if career != null and career.migrated:
+			career.migrated = false
+			status_label.text = "Neu in 2.0: zwei Ligen mit 16 Vereinen und Pokal. Dein Verein, Kader und Geld sind geblieben, die Saison beginnt neu."
 	)
 	vbox.add_child(btn_continue_career)
 
@@ -226,6 +244,13 @@ func _build_main_menu_panel() -> void:
 	btn_network.custom_minimum_size = Vector2(0, 42)
 	btn_network.pressed.connect(func() -> void: show_tab(ScreenTab.NETWORK))
 	vbox.add_child(btn_network)
+
+	var btn_training := Button.new()
+	btn_training.name = "BtnTraining"
+	btn_training.text = "Trainingsplatz"
+	btn_training.custom_minimum_size = Vector2(0, 42)
+	btn_training.pressed.connect(func() -> void: show_tab(ScreenTab.TRAINING))
+	vbox.add_child(btn_training)
 
 	var btn_table := Button.new()
 	btn_table.name = "BtnTable"
@@ -268,7 +293,7 @@ func _build_settings_panel() -> void:
 	add_child(settings_panel)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(540, 400)
+	card.custom_minimum_size = Vector2(1120, 400)
 	settings_panel.add_child(card)
 
 	var margin := MarginContainer.new()
@@ -278,14 +303,24 @@ func _build_settings_panel() -> void:
 	margin.add_theme_constant_override("margin_bottom", 24)
 	card.add_child(margin)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
-	margin.add_child(vbox)
-
-	var lbl := Label.new()
-	lbl.text = "GRAFIK, TON & SPIELABLAUF"
-	lbl.add_theme_font_size_override("font_size", 18)
-	vbox.add_child(lbl)
+	var frame := VBoxContainer.new()
+	frame.add_theme_constant_override("separation", 16)
+	margin.add_child(frame)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 48)
+	frame.add_child(columns)
+	var sides: Array[VBoxContainer] = []
+	for text in ["GRAFIK & TON", "SPIEL"]:
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation", 9)
+		columns.add_child(column)
+		var heading := Label.new()
+		heading.text = text
+		heading.add_theme_font_size_override("font_size", 18)
+		column.add_child(heading)
+		sides.append(column)
+	var vbox := sides[0]
 
 	var chk_stadium := CheckButton.new()
 	chk_stadium.text = "Stadiontribünen & Werbebanden anzeigen"
@@ -332,11 +367,12 @@ func _build_settings_panel() -> void:
 	replay.button_pressed = true
 	replay.toggled.connect(func(enabled: bool) -> void: goal_replay_changed.emit(enabled))
 	_remember("replay", replay)
-	vbox.add_child(replay)
+	sides[1].add_child(replay)
 
 	for entry in [["PreMatchToggle", "pre_match", "Einlaufen & Choreo vor dem Anpfiff (überspringbar)", pre_match_changed],
 			["MusicToggle", "music", "Musik", music_changed],
 			["FoulsToggle", "fouls", "Fouls, Karten & Verletzungen", fouls_changed],
+			["OffsideToggle", "offside", "Abseits", offside_changed],
 			["EffectsToggle", "effects", "Stadiongeräusche (Fans & Pfiffe)", effects_changed]]:
 		var toggle := CheckButton.new()
 		toggle.name = entry[0]
@@ -345,7 +381,7 @@ func _build_settings_panel() -> void:
 		var changed: Signal = entry[3]
 		toggle.toggled.connect(func(enabled: bool) -> void: changed.emit(enabled))
 		_remember(entry[1], toggle)
-		vbox.add_child(toggle)
+		sides[0 if entry[1] in ["music", "effects"] else 1].add_child(toggle)
 
 	var volume_row := HBoxContainer.new()
 	var volume_label := Label.new()
@@ -361,6 +397,8 @@ func _build_settings_panel() -> void:
 	_remember("fan_volume", fan_volume)
 	volume_row.add_child(fan_volume)
 	vbox.add_child(volume_row)
+	_option_row(vbox, "Commentary", "commentary", "Kommentator:", ["Stimme und Text", "Nur Text", "Aus"], 0, commentary_changed)
+	_option_row(sides[1], "Difficulty", "difficulty", "Schwierigkeit (Computer):", ["Leicht", "Normal", "Schwer"], 1, difficulty_changed)
 
 	var duration_row := HBoxContainer.new()
 	var duration_label := Label.new()
@@ -376,7 +414,7 @@ func _build_settings_panel() -> void:
 		match_duration_changed.emit(duration.get_item_id(idx))
 	)
 	duration_row.add_child(duration)
-	vbox.add_child(duration_row)
+	sides[1].add_child(duration_row)
 
 	var quality := OptionButton.new()
 	quality.name = "ArtQuality"
@@ -406,7 +444,24 @@ func _build_settings_panel() -> void:
 	btn_back.pressed.connect(func() -> void:
 		show_tab(ScreenTab.MAIN_MENU)
 	)
-	vbox.add_child(btn_back)
+	frame.add_child(btn_back)
+
+
+func _option_row(parent: Container, node_name: String, key: String, text: String, options: Array, chosen: int, changed: Signal) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var label := Label.new()
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var option := OptionButton.new()
+	option.name = node_name
+	for entry: String in options:
+		option.add_item(entry)
+	option.select(chosen)
+	option.item_selected.connect(func(index: int) -> void: changed.emit(index))
+	_remember(key, option)
+	row.add_child(option)
 
 
 # Settings survive a restart. Deferred, so the control's own handler has already run.
@@ -591,9 +646,23 @@ func _build_table_panel() -> void:
 	table_panel.hide()
 	add_child(table_panel)
 	var rows := VBoxContainer.new()
-	rows.custom_minimum_size = Vector2(860, 640)
-	rows.add_theme_constant_override("separation", 14)
+	rows.custom_minimum_size = Vector2(900, 670)
+	rows.add_theme_constant_override("separation", 10)
 	table_panel.add_child(rows)
+	var views := HBoxContainer.new()
+	views.add_theme_constant_override("separation", 12)
+	rows.add_child(views)
+	for entry in [["1. Liga", 1], ["2. Liga", 2], ["Pokal", 3]]:
+		var choose := Button.new()
+		choose.name = "View%d" % entry[1]
+		choose.text = entry[0]
+		choose.custom_minimum_size = Vector2(0, 38)
+		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var number: int = entry[1]
+		choose.pressed.connect(func() -> void:
+			league_table.view = number
+			league_table.show_career(career))
+		views.add_child(choose)
 	league_table = LeagueTable.new()
 	league_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows.add_child(league_table)
@@ -621,7 +690,7 @@ func _build_coach_panel() -> void:
 	coach_panel.size = Vector2(1280, 720)
 	coach_panel.custom_minimum_size = Vector2(1280, 720)
 	for side in ["left", "right"]:
-		coach_panel.add_theme_constant_override("margin_" + side, 60)
+		coach_panel.add_theme_constant_override("margin_" + side, 28)
 	coach_panel.add_theme_constant_override("margin_top", 34)
 	coach_panel.add_theme_constant_override("margin_bottom", 34)
 	add_child(coach_panel)
@@ -642,7 +711,11 @@ func _build_coach_panel() -> void:
 	columns.add_theme_constant_override("separation", 20)
 	rows.add_child(columns)
 	coach_pitch_list = _coach_column(columns, "AUF DEM PLATZ – wer geht raus?", 1.35)
-	coach_bench_list = _coach_column(columns, "ERSATZBANK – wer kommt rein?", 1.0)
+	coach_bench_list = _coach_column(columns, "ERSATZBANK – wer kommt rein?", 0.95)
+	coach_stats = StatsView.new()
+	coach_stats.compact = true
+	coach_stats.custom_minimum_size = Vector2(290, 0)
+	columns.add_child(coach_stats)
 
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 14)
@@ -691,7 +764,7 @@ func _coach_column(parent: Container, title: String, stretch: float) -> ItemList
 	column.add_child(label)
 	var list := ItemList.new()
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list.add_theme_font_size_override("font_size", 17)
+	list.add_theme_font_size_override("font_size", 15)
 	column.add_child(list)
 	return list
 
@@ -703,7 +776,83 @@ func open_coach(message: String, focus: Player) -> void:
 	coach_continue.text = "2. Halbzeit anpfeifen" if half_time else "Weiterspielen"
 	show_tab(ScreenTab.COACH)
 	_refresh_coach(focus)
+	refresh_coach_stats()
 	visible = true
+	if controller_hint_enabled:
+		controller_focus_first()
+
+
+func refresh_coach_stats() -> void:
+	var data := coach_game.stats_summary()
+	coach_stats.visible = not data.is_empty()
+	if not data.is_empty():
+		coach_stats.show_summary(data)
+
+
+# ------------------------------------------------------------------ training ground & statistics
+
+func _screen(node_name: String, width: float) -> Array:
+	var panel := CenterContainer.new()
+	panel.name = node_name
+	panel.custom_minimum_size = Vector2(1280, 720)
+	panel.size = Vector2(1280, 720)
+	panel.hide()
+	add_child(panel)
+	var rows := VBoxContainer.new()
+	rows.custom_minimum_size = Vector2(width, 0)
+	rows.add_theme_constant_override("separation", 12)
+	panel.add_child(rows)
+	return [panel, rows]
+
+
+func _build_training_panel() -> void:
+	var made := _screen("TrainingPanel", 620)
+	training_panel = made[0]
+	var rows: VBoxContainer = made[1]
+	var title := Label.new()
+	title.text = "TRAININGSPLATZ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	rows.add_child(title)
+	for mode: String in Training.MODES:
+		var button := Button.new()
+		button.name = "Train_" + mode
+		button.text = "%s  –  %s" % Training.MODES[mode]
+		button.custom_minimum_size = Vector2(0, 48)
+		button.pressed.connect(func() -> void: training_requested.emit(mode))
+		rows.add_child(button)
+	var hint := Label.new()
+	hint.text = "Beenden: [ESC] oder Start. Du trainierst mit der zuletzt gewählten Mannschaft."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.modulate = Color(0.75, 0.88, 1.0)
+	rows.add_child(hint)
+	var back := Button.new()
+	back.text = "Zurück zum Hauptmenü"
+	back.custom_minimum_size = Vector2(0, 44)
+	back.pressed.connect(func() -> void: show_tab(ScreenTab.MAIN_MENU))
+	rows.add_child(back)
+
+
+func _build_stats_panel() -> void:
+	var made := _screen("StatsPanel", 760)
+	stats_panel = made[0]
+	stats_view = StatsView.new()
+	made[1].add_child(stats_view)
+	var next := Button.new()
+	next.name = "BtnStatsNext"
+	next.text = "Weiter"
+	next.custom_minimum_size = Vector2(0, 46)
+	next.pressed.connect(func() -> void: show_tab(stats_next))
+	made[1].add_child(next)
+
+
+func show_statistics(data: Dictionary, next: ScreenTab) -> void:
+	stats_next = next
+	if data.is_empty():
+		show_tab(next)
+		return
+	stats_view.show_summary(data)
+	show_tab(ScreenTab.STATS)
 	if controller_hint_enabled:
 		controller_focus_first()
 
@@ -790,7 +939,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.9 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v2.0 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -813,7 +962,11 @@ func _build_career_hub_panel() -> void:
 	btn_play.name = "BtnPlayMatch"
 	btn_play.text = "Spieltag selbst spielen (3D-Match)"
 	btn_play.custom_minimum_size = Vector2(240, 34)
-	btn_play.pressed.connect(func() -> void: open_preparation("career"))
+	btn_play.pressed.connect(func() -> void:
+		if career.is_season_over():
+			status_label.text = career.start_new_season()
+		else:
+			open_preparation("career"))
 	top_bar.add_child(btn_play)
 
 	var btn_sim := Button.new()
@@ -1044,7 +1197,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.9 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v2.0 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
@@ -1069,10 +1222,18 @@ func _refresh_ui() -> void:
 	if league_table != null:
 		league_table.show_career(career)
 	var lines := ""
-	lines += "\nNächstes Pflichtspiel (Spieltag %d):\n%s vs. %s (Team-OVR: %d vs %d)\n" % [
-		mini(career.current_matchday, career.total_matchdays),
-		club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating()
-	]
+	var play := career_hub_panel.find_child("BtnPlayMatch", true, false) as Button
+	play.text = "Neue Saison starten" if career.is_season_over() else ("Pokalspiel selbst spielen" if career.is_next_match_cup() else "Spieltag selbst spielen (3D-Match)")
+	(career_hub_panel.find_child("BtnSimMatch", true, false) as Button).disabled = career.is_season_over()
+	if career.is_season_over():
+		lines += "\nSAISON BEENDET\n" + "\n".join(career.season_report) + "\n"
+	else:
+		lines += "\nNächstes Spiel: %s\n%s vs. %s (Stärke: %d vs %d)\n" % [
+			"POKAL, " + career.cup_round_name() if career.is_next_match_cup() else "Spieltag %d" % career.current_matchday,
+			club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating()]
+	lines += "Pokal: %s\n" % ("gewonnen!" if career.is_in_cup() and int(career.cup.winner) >= 0 else ("noch dabei (%s)" % career.cup_round_name() if career.is_in_cup() else "ausgeschieden"))
+	if not career.honours.is_empty():
+		lines += "Titel: %s\n" % ", ".join(career.honours)
 	lines += "Offene Trainingseinheiten: %d | Kadergröße: %d Spieler" % [
 		career.training_sessions_left, club.squad.size()
 	]

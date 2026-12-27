@@ -17,6 +17,9 @@ var possession_age := 0.0
 var possession_lock := 0.0
 var pickup_lock := 0.0
 var intended_receiver: Node3D = null
+var curve := Vector3.ZERO    # Sideways pull of a curled shot, m/s2
+var curve_time := 0.0
+static var pass_weight := 1.0 # Wet or snowy pitch, see weather.gd
 var high_ball := false     # A cross that can be headed
 var human_pass_side := ""   # Whoever receives a human pass is controlled next
 
@@ -27,6 +30,7 @@ func take_control(owner: Node3D) -> void:
 	intended_receiver = null
 	human_pass_side = ""
 	high_ball = false
+	curve_time = 0.0
 	last_touch_player = owner
 	last_touch_team = owner.get("team_side")
 	sleeping = false
@@ -40,6 +44,7 @@ func release_control(wait: float = 0.20) -> void:
 	intended_receiver = null
 	human_pass_side = ""
 	high_ball = false
+	curve_time = 0.0
 
 const Art = preload("res://scripts/football_art.gd")
 var art_ball: Node3D
@@ -132,6 +137,9 @@ func _physics_process(delta: float) -> void:
 	possession_lock = maxf(0.0, possession_lock - delta)
 	if is_instance_valid(controlled_by):
 		possession_age += delta
+	if curve_time > 0.0:
+		curve_time -= delta
+		linear_velocity += curve * delta
 	# Prevent unrealistic ball velocities or falling below ground
 	if linear_velocity.length() > max_ball_speed:
 		linear_velocity = linear_velocity.normalized() * max_ball_speed
@@ -155,7 +163,7 @@ func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
 # Impulse for a flat pass that reaches the given distance still rolling at about 4.5 m/s
 # (measured on this pitch, not calculated).
 static func pass_power_for(distance: float) -> float:
-	return 2.85 + clampf(distance, 2.0, 34.0) * 0.285
+	return (2.85 + clampf(distance, 2.0, 34.0) * 0.285) * pass_weight
 
 
 # High ball that comes down at the target.
@@ -167,6 +175,47 @@ func lob_to(target: Vector3) -> void:
 	var fall := 1.0 - exp(-linear_damp * seconds)
 	high_ball = true
 	linear_velocity = way * linear_damp / fall + Vector3.UP * (9.8 * seconds / fall - 9.8 / linear_damp)
+
+
+# Chip: passes the target point at the given height after the given time.
+func chip_to(target: Vector3, seconds: float, height: float) -> void:
+	release_control()
+	var way := target - global_position
+	way.y = 0.0
+	var fall := 1.0 - exp(-linear_damp * seconds)
+	high_ball = true
+	linear_velocity = way * linear_damp / fall + Vector3.UP * (((height - global_position.y) * linear_damp + 9.8 * seconds) / fall - 9.8 / linear_damp)
+
+
+# Curled ball: starts outside the target by the given angle and bends back onto it.
+func curl_to(target: Vector3, speed: float, lift: float, degrees: float) -> void:
+	release_control()
+	var way := target - global_position
+	way.y = 0.0
+	var distance := way.length()
+	var seconds := distance / (speed * 0.86)
+	var offset := distance * tan(deg_to_rad(degrees))
+	var direction := way.normalized().rotated(Vector3.UP, deg_to_rad(degrees))
+	linear_velocity = direction * speed + Vector3.UP * lift
+	# Pull at a right angle to the straight line, back towards it
+	curve = way.normalized().rotated(Vector3.UP, -signf(degrees) * PI * 0.5) * (2.0 * absf(offset) / (seconds * seconds))
+	curve_time = seconds * 1.05
+	angular_velocity = Vector3.UP * -signf(degrees) * 25.0
+
+
+func set_tint(color: Color) -> void:
+	if not is_instance_valid(art_ball):
+		return
+	for node: MeshInstance3D in art_ball.find_children("*", "MeshInstance3D", true, false):
+		for i in range(node.mesh.get_surface_count()):
+			if color == Color.WHITE:
+				node.set_surface_override_material(i, null)
+				continue
+			var original := node.mesh.surface_get_material(i) as StandardMaterial3D
+			if original != null and original.albedo_color.get_luminance() > 0.4:
+				var material := original.duplicate() as StandardMaterial3D
+				material.albedo_color = color
+				node.set_surface_override_material(i, material)
 
 
 func reset_ball(new_position: Vector3 = spawn_position) -> void:
