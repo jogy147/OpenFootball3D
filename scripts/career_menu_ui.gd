@@ -6,6 +6,10 @@ signal quick_sim_match_requested()
 signal friendly_match_requested(home_idx: int, away_idx: int)
 signal match_duration_changed(minutes: int)
 signal goal_replay_changed(enabled: bool)
+signal pre_match_changed(enabled: bool)
+signal music_changed(enabled: bool)
+signal effects_changed(enabled: bool)
+signal fan_volume_changed(step: int)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
@@ -43,6 +47,10 @@ var friendly_away_selector: OptionButton
 var controller_hint: Label
 var career_controller_hint: Label
 var controller_hint_enabled := false
+
+const SETTINGS_PATH := "user://settings.cfg"
+var setting_controls: Dictionary = {} # key -> CheckButton or OptionButton
+var loading_settings := false
 
 
 func setup(p_career: CareerManager) -> void:
@@ -122,7 +130,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.6"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.7"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -234,17 +242,18 @@ func _build_settings_panel() -> void:
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 9)
 	margin.add_child(vbox)
 
 	var lbl := Label.new()
-	lbl.text = "GRAFIK, KAMERA & SPIELDAUER"
+	lbl.text = "GRAFIK, TON & SPIELABLAUF"
 	lbl.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(lbl)
 
 	var chk_stadium := CheckButton.new()
 	chk_stadium.text = "Stadiontribünen & Werbebanden anzeigen"
 	chk_stadium.button_pressed = true
+	_remember("stadium", chk_stadium)
 	chk_stadium.toggled.connect(func(on: bool) -> void:
 		gfx_show_stadium = on
 		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
@@ -254,6 +263,7 @@ func _build_settings_panel() -> void:
 	var chk_shadows := CheckButton.new()
 	chk_shadows.text = "Echtzeit-Schatten aktivieren (Aus = schneller auf Intel HD/UHD)"
 	chk_shadows.button_pressed = false
+	_remember("shadows", chk_shadows)
 	chk_shadows.toggled.connect(func(on: bool) -> void:
 		gfx_shadows = on
 		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
@@ -272,6 +282,7 @@ func _build_settings_panel() -> void:
 	zoom_opt.add_item("TV Standard (1.0x)", 1)
 	zoom_opt.add_item("Weitwinkel Übersicht (1.2x)", 2)
 	zoom_opt.select(1)
+	_remember("zoom", zoom_opt)
 	zoom_opt.item_selected.connect(func(idx: int) -> void:
 		gfx_cam_zoom = 0.85 if idx == 0 else (1.0 if idx == 1 else 1.2)
 		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
@@ -283,7 +294,35 @@ func _build_settings_panel() -> void:
 	replay.text = "Torwiederholungen anzeigen (überspringbar)"
 	replay.button_pressed = true
 	replay.toggled.connect(func(enabled: bool) -> void: goal_replay_changed.emit(enabled))
+	_remember("replay", replay)
 	vbox.add_child(replay)
+
+	for entry in [["PreMatchToggle", "pre_match", "Einlaufen & Choreo vor dem Anpfiff (überspringbar)", pre_match_changed],
+			["MusicToggle", "music", "Musik", music_changed],
+			["EffectsToggle", "effects", "Stadiongeräusche (Fans & Pfiffe)", effects_changed]]:
+		var toggle := CheckButton.new()
+		toggle.name = entry[0]
+		toggle.text = entry[2]
+		toggle.button_pressed = true
+		var changed: Signal = entry[3]
+		toggle.toggled.connect(func(enabled: bool) -> void: changed.emit(enabled))
+		_remember(entry[1], toggle)
+		vbox.add_child(toggle)
+
+	var volume_row := HBoxContainer.new()
+	var volume_label := Label.new()
+	volume_label.text = "Lautstärke der Fans:"
+	volume_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	volume_row.add_child(volume_label)
+	var fan_volume := OptionButton.new()
+	fan_volume.name = "FanVolume"
+	for label in ["Leise", "Normal", "Laut"]:
+		fan_volume.add_item(label)
+	fan_volume.select(1)
+	fan_volume.item_selected.connect(func(idx: int) -> void: fan_volume_changed.emit(idx))
+	_remember("fan_volume", fan_volume)
+	volume_row.add_child(fan_volume)
+	vbox.add_child(volume_row)
 
 	var duration_row := HBoxContainer.new()
 	var duration_label := Label.new()
@@ -294,6 +333,7 @@ func _build_settings_panel() -> void:
 	for minutes in [3, 6, 10, 15]:
 		duration.add_item("%d Minuten" % minutes, minutes)
 	duration.select(1)
+	_remember("duration", duration)
 	duration.item_selected.connect(func(idx: int) -> void:
 		match_duration_changed.emit(duration.get_item_id(idx))
 	)
@@ -305,6 +345,7 @@ func _build_settings_panel() -> void:
 	for label in ["Grafik: Niedrig (Intel)","Grafik: Mittel","Grafik: Hoch"]:
 		quality.add_item(label)
 	quality.select(0)
+	_remember("quality", quality)
 	quality.item_selected.connect(func(idx: int) -> void:
 		art_lod = ["low","medium","high"][idx]
 		asset_quality_changed.emit(art_lod,art_stadium)
@@ -315,6 +356,7 @@ func _build_settings_panel() -> void:
 	for label in ["Stadion: Klein","Stadion: Mittel","Stadion: Groß"]:
 		stadium.add_item(label)
 	stadium.select(1)
+	_remember("stadium_size", stadium)
 	stadium.item_selected.connect(func(idx: int) -> void:
 		art_stadium = ["small","medium","large"][idx]
 		asset_quality_changed.emit(art_lod,art_stadium)
@@ -327,6 +369,43 @@ func _build_settings_panel() -> void:
 		show_tab(ScreenTab.MAIN_MENU)
 	)
 	vbox.add_child(btn_back)
+
+
+# Settings survive a restart. Deferred, so the control's own handler has already run.
+func _remember(key: String, control: BaseButton) -> void:
+	setting_controls[key] = control
+	if control is OptionButton:
+		control.item_selected.connect(func(_index: int) -> void: save_settings.call_deferred())
+	else:
+		control.toggled.connect(func(_enabled: bool) -> void: save_settings.call_deferred())
+
+
+func save_settings() -> void:
+	if loading_settings:
+		return
+	var config := ConfigFile.new()
+	for key: String in setting_controls:
+		var control: BaseButton = setting_controls[key]
+		config.set_value("settings", key, control.selected if control is OptionButton else control.button_pressed)
+	if config.save(SETTINGS_PATH) != OK:
+		push_warning("Einstellungen konnten nicht gespeichert werden: " + SETTINGS_PATH)
+
+
+func load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		return
+	loading_settings = true
+	for key: String in setting_controls:
+		var value: Variant = config.get_value("settings", key, null)
+		var control: BaseButton = setting_controls[key]
+		if control is OptionButton:
+			if value is int and value >= 0 and value < control.item_count and value != control.selected:
+				control.select(value)
+				control.item_selected.emit(value)
+		elif value is bool and value != control.button_pressed:
+			control.button_pressed = value
+	set_deferred("loading_settings", false)
 
 
 func _build_career_hub_panel() -> void:
@@ -350,7 +429,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.6 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.7 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -604,7 +683,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.6 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.7 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,

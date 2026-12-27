@@ -2,13 +2,14 @@
 # ==============================================================================
 # OpenFootball3D - Reproducible Debian Package (.deb) Builder (amd64)
 # Target OS: Kubuntu 24.04 / 26.04 LTS & Debian/Ubuntu derivatives (x86_64)
-# Engine: Godot Engine 4.3.stable (Compatibility / OpenGL 3 Renderer)
+# Engine: Godot Engine (tested with 4.7.2, Compatibility / OpenGL 3 Renderer)
 # ==============================================================================
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_NAME="openfootball3d"
-PKG_VERSION="${1:-1.1.0-1}"
+# Without an argument the version comes from project.godot
+PKG_VERSION="${1:-$(sed -n 's/^config\/version="\([^"]*\)"/\1/p' "${PROJECT_ROOT}/project.godot")-1}"
 ARCH="amd64"
 DEB_FILENAME="${PKG_NAME}_${PKG_VERSION}_${ARCH}.deb"
 
@@ -22,9 +23,10 @@ if [ ! -x "$GODOT_BIN" ]; then
     echo "ERROR: Godot binary not found at $GODOT_BIN" >&2
     exit 1
 fi
-"$GODOT_BIN" --version
+GODOT_VERSION="$("$GODOT_BIN" --version | cut -d. -f1-3 | sed 's/\.stable$//')"
+echo "Godot ${GODOT_VERSION}"
 
-TPL_FILE="$HOME/.local/share/godot/export_templates/4.3.stable/linux_release.x86_64"
+TPL_FILE="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/linux_release.x86_64"
 if [ ! -f "$TPL_FILE" ]; then
     echo "ERROR: Linux release export template missing at $TPL_FILE" >&2
     exit 1
@@ -92,12 +94,12 @@ Recommends: mesa-utils
 Maintainer: OpenFootball3D Project <noreply@github.com>
 Homepage: https://github.com/jogy147/OpenFootball3D
 Description: Autonomous 3D Football Simulation with Career Mode
- OpenFootball3D (Version 1.1) is a standalone 3D football (soccer) game
+ OpenFootball3D (Version ${PKG_VERSION%-*}) is a standalone 3D football (soccer) game
  featuring 11v11 matches, set-piece state machines (throw-in, corner,
  goal kick, kick-off), player switching, and an integrated Career Mode
  with league standings, transfers, lineup editing, and savegames.
  .
- Built with Godot Engine 4.3 using the OpenGL 3 Compatibility Renderer
+ Built with Godot Engine ${GODOT_VERSION} using the OpenGL 3 Compatibility Renderer
  for smooth performance on integrated Intel and AMD laptop GPUs under
  Kubuntu 24.04 / 26.04 (amd64).
 EOF

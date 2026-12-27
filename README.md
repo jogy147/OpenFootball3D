@@ -227,6 +227,21 @@ Sound, Performanceoptimierung. Laufanimationen sind aktuell per
 Geschwindigkeit geschaltet (kurze Überblendung), keine AnimationTree-
 BlendSpace-Implementation.
 
+## Version 1.7 – Torwart, Fankurve und Einlaufen
+
+- **Torwart:** erkennt Schüsse, hechtet, fängt oder lenkt um den Pfosten (Ecke).
+- **KI:** läuft sich frei, spielt nach vorne, schießt in die Ecken, klärt vor dem eigenen Tor und blockt Schüsse.
+- **Vor dem Anpfiff:** Karten-Choreo, Einlaufen aus dem Tunnel mit Musik, beide Teams in einer Reihe. Überspringen mit Leertaste, Enter oder A/B/Start.
+- **Zuschauer:** springen beim Tor auf und reißen die Arme hoch, Gästefans jubeln nur für ihr Team.
+- **Torjubel nach Schönheit:** vom Abstauber bis zum Traumtor, mit passendem Ton und Spielerjubel.
+- **Stadionkulisse:** Die Fans sind das ganze Spiel über zu hören und werden vor dem Tor lauter. Raunen bei Paraden, Pfiffe bei Anstoß, Halbzeit und Abpfiff.
+- **Einstellungen:** Musik, Stadiongeräusche und Einlaufen sind abschaltbar. Alle Einstellungen bleiben gespeichert.
+- **Behoben:** Ball über der Latte zählte teils als Tor oder blieb hinter dem Tor liegen; Tore zählten schon auf der Linie; ein simulierter Spieltag konnte doppelt gewertet werden; Teams konnten ohne Torwart antreten.
+
+Eigene Musik und Geräusche: Dateien in `assets/audio/` ablegen und das Projekt einmal im Godot-Editor öffnen. Gesucht werden `einlaufmusik`, `jubel1` bis `jubel4` (1 = Abstauber, 4 = Traumtor), `kulisse` (Dauergeräusch), `raunen` (Parade, knapp vorbei) und `pfiff` als `.mp3`, `.ogg` oder `.wav`. Fehlen sie, spielen die `standard_`-Dateien. Die Lautstärke gleicht das Spiel selbst an.
+
+Test: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v17.gd`
+
 ## Gameplay 1.6 – Ballbesitz statt Balljagd
 
 - Grundtempo ca. 24 % geringer, langsamere Beschleunigung, weichere Drehung und Kamera.

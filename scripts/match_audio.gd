@@ -1,0 +1,209 @@
+extends Node
+class_name MatchAudio
+## Music, crowd and whistle. Own recordings in assets/audio/ win over the built-in "standard_" ones:
+##   einlaufmusik, jubel1..jubel4 (1 = tap-in, 4 = wonder goal), kulisse, raunen, pfiff
+## as .mp3, .ogg or .wav. Every file is measured once and brought to the same loudness.
+
+const FOLDER := "res://assets/audio/"
+const BUS := "Stadion"
+# Wanted loudness (RMS of the loud parts, dBFS) after levelling
+const LEVEL := {"music": -18.0, "cheer": [-18.0, -16.5, -15.0, -13.0], "murmur": -26.0, "gasp": -18.0, "whistle": -21.0}
+const EXCITED_BOOST := 9.0
+const FAN_VOLUME := [-7.0, 0.0, 5.0]
+
+static var _gain_cache: Dictionary = {}
+
+var music_enabled := true
+var effects_enabled := true
+var fan_volume_db := 0.0
+var excitement := 0.0          # 0 midfield ... 1 big chance, set by the match
+var match_running := false
+var _music := AudioStreamPlayer.new()
+var _cheer := AudioStreamPlayer.new()
+var _murmur := AudioStreamPlayer.new()
+var _gasp := AudioStreamPlayer.new()
+var _whistle := AudioStreamPlayer.new()
+var _fade: Tween
+var _whistle_tween: Tween
+var _heat := 0.0
+var _murmur_db := -60.0
+var _last_gasp := -10000
+
+
+func _ready() -> void:
+	_setup_bus()
+	for player: AudioStreamPlayer in [_music, _cheer, _murmur, _gasp, _whistle]:
+		player.bus = BUS
+		add_child(player)
+	_murmur.stream = _sound("kulisse", "standard_kulisse")
+	if _murmur.stream != null and "loop" in _murmur.stream:
+		_murmur.stream.set("loop", true)
+	_gasp.stream = _sound("raunen", "standard_raunen")
+	_whistle.stream = _sound("pfiff", "standard_pfiff")
+
+
+# The limiter catches the moments when cheer, murmur and whistle add up.
+func _setup_bus() -> void:
+	if AudioServer.get_bus_index(BUS) >= 0:
+		return
+	AudioServer.add_bus()
+	var index := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(index, BUS)
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.8
+	AudioServer.add_bus_effect(index, limiter)
+
+
+static func find_sound(base_name: String) -> AudioStream:
+	for extension in ["mp3", "ogg", "wav"]:
+		var path := "%s%s.%s" % [FOLDER, base_name, extension]
+		if ResourceLoader.exists(path):
+			return load(path) as AudioStream
+	return null
+
+
+func _sound(own: String, fallback: String) -> AudioStream:
+	var stream := find_sound(own)
+	return stream if stream != null else find_sound(fallback)
+
+
+# dB needed to bring this file to the wanted loudness.
+static func gain_for(stream: AudioStream, wanted: float) -> float:
+	if stream == null:
+		return -80.0
+	if not _gain_cache.has(stream.resource_path):
+		_gain_cache[stream.resource_path] = _measure(stream)
+	return clampf(wanted - float(_gain_cache[stream.resource_path]), -30.0, 18.0)
+
+
+static func _measure(stream: AudioStream) -> float:
+	var playback := stream.instantiate_playback()
+	if playback == null:
+		return -18.0
+	playback.start(0.0)
+	var blocks: Array[float] = []
+	var total := int(minf(stream.get_length(), 30.0) * AudioServer.get_mix_rate())
+	const BLOCK := 8192
+	for i in range(maxi(1, total / BLOCK)):
+		var samples := playback.mix_audio(1.0, BLOCK)
+		if samples.is_empty():
+			break
+		var energy := 0.0
+		var count := 0
+		for k in range(0, samples.size(), 16):
+			energy += samples[k].length_squared() * 0.5
+			count += 1
+		blocks.append(energy / count)
+	playback.stop()
+	if blocks.is_empty():
+		return -18.0
+	# The louder half counts; quiet fade-outs must not make a file too loud.
+	blocks.sort()
+	var sum := 0.0
+	var half := blocks.size() / 2
+	for i in range(half, blocks.size()):
+		sum += blocks[i]
+	return linear_to_db(sqrt(maxf(sum / (blocks.size() - half), 0.0000001)))
+
+
+func _process(delta: float) -> void:
+	if _murmur.stream == null:
+		return
+	# Fans react quickly and calm down slowly.
+	_heat = move_toward(_heat, excitement, delta * (1.6 if excitement > _heat else 0.28))
+	var wanted := -60.0
+	if match_running and effects_enabled:
+		wanted = gain_for(_murmur.stream, LEVEL.murmur) + _heat * EXCITED_BOOST + fan_volume_db
+		if _music.playing:
+			wanted -= 8.0
+	_murmur_db = move_toward(_murmur_db, wanted, delta * (45.0 if wanted > _murmur_db or wanted <= -60.0 else 12.0))
+	_murmur.volume_db = _murmur_db
+	if _murmur_db > -59.0 and not _murmur.playing:
+		_murmur.play()
+	elif _murmur_db <= -59.0 and _murmur.playing:
+		_murmur.stop()
+
+
+func play_anthem() -> void:
+	if not music_enabled:
+		return
+	var stream := _sound("einlaufmusik", "standard_fanfare")
+	if stream == null:
+		return
+	if _fade != null:
+		_fade.kill()
+	_music.stream = stream
+	_music.volume_db = gain_for(stream, LEVEL.music)
+	_music.play()
+
+
+func stop_anthem(seconds: float = 1.6) -> void:
+	if not _music.playing:
+		return
+	if _fade != null:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(_music, "volume_db", -50.0, seconds)
+	_fade.tween_callback(_music.stop)
+
+
+# level 0..3, see GameManager.rate_goal()
+func play_cheer(level: int, home_scored: bool) -> void:
+	if not effects_enabled:
+		return
+	var stream := _sound("jubel%d" % (level + 1), "standard_jubel")
+	if stream == null:
+		return
+	_gasp.stop()
+	_cheer.stream = stream
+	# A small away section is quieter than the whole stadium.
+	_cheer.volume_db = gain_for(stream, LEVEL.cheer[level]) + fan_volume_db - (0.0 if home_scored else 7.0)
+	_cheer.play()
+
+
+# Save or near miss
+func play_gasp() -> void:
+	var now := Time.get_ticks_msec()
+	if not effects_enabled or _gasp.stream == null or now - _last_gasp < 1800:
+		return
+	_last_gasp = now
+	_gasp.volume_db = gain_for(_gasp.stream, LEVEL.gasp) + fan_volume_db
+	_gasp.play()
+
+
+func play_whistle(times: int = 1) -> void:
+	if not effects_enabled or _whistle.stream == null:
+		return
+	_whistle.volume_db = gain_for(_whistle.stream, LEVEL.whistle)
+	if _whistle_tween != null:
+		_whistle_tween.kill()
+	_whistle_tween = create_tween()
+	for i in range(times):
+		_whistle_tween.tween_callback(_whistle.play)
+		_whistle_tween.tween_interval(0.55)
+
+
+func set_music_enabled(enabled: bool) -> void:
+	music_enabled = enabled
+	if not enabled:
+		stop_anthem(0.2)
+
+
+func set_effects_enabled(enabled: bool) -> void:
+	effects_enabled = enabled
+	if not enabled:
+		_cheer.stop()
+		_gasp.stop()
+		_whistle.stop()
+
+
+func set_fan_volume(step: int) -> void:
+	fan_volume_db = FAN_VOLUME[clampi(step, 0, 2)]
+
+
+func is_music_playing() -> bool:
+	return _music.playing
+
+
+func is_murmur_playing() -> bool:
+	return _murmur.playing

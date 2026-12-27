@@ -1,3 +1,10 @@
+openfootball3d (1.7.0-1) unstable; urgency=medium
+
+  * Goalkeeper saves, rewritten team AI, goal line fixes.
+  * Cheering crowd, card choreo, walk-out with music, saved settings.
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 12:00:00 +0100
+
 openfootball3d (1.1.0-1) stable; urgency=medium
 
   * Standalone 64-bit Linux (amd64) Debian release package for Kubuntu 26.04.

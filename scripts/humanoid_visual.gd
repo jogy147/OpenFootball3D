@@ -32,6 +32,8 @@ var mat_socks: StandardMaterial3D
 var mat_boots: StandardMaterial3D
 var mat_ring: StandardMaterial3D
 const Art = preload("res://scripts/football_art.gd")
+# Ground speed (m/s) each clip was animated for. Playback follows the real speed, so feet do not slide.
+const CLIP_SPEED := {"walk": 1.41, "jog": 2.50, "sprint": 4.27}
 var art_model: Node3D
 var art_animation: AnimationPlayer
 var art_rig: Skeleton3D
@@ -125,9 +127,24 @@ func _update_art(delta: float, speed: float) -> void:
 	if art_action_remaining > 0.0:
 		art_action_remaining = maxf(0.0, art_action_remaining-delta)
 	else:
-		var next := "idle" if speed < 0.25 else ("walk" if speed < 2.5 else ("jog" if speed < 5.7 else "sprint"))
-		_play_art(next)
-	art_animation.advance(delta)
+		_play_art(_locomotion_clip(speed))
+	var rate := 1.0
+	if CLIP_SPEED.has(art_clip):
+		rate = clampf(speed / float(CLIP_SPEED[art_clip]), 0.75, 1.65)
+	art_animation.advance(delta * rate)
+
+
+# Different limits up and down, so players near a limit do not flicker between two clips.
+func _locomotion_clip(speed: float) -> String:
+	var order := ["idle", "walk", "jog", "sprint"]
+	var limits := [0.25, 1.9, 3.9]
+	var current := order.find(art_clip)
+	var next := 0
+	for i in range(limits.size()):
+		var limit: float = limits[i] * (0.88 if current > i else 1.0)
+		if speed >= limit:
+			next = i + 1
+	return order[next]
 
 
 
@@ -414,7 +431,8 @@ func trigger_shoot_anim() -> void:
 
 func update_animation(delta: float, horizontal_speed: float) -> void:
 	_update_art(delta, horizontal_speed)
-	if torso_pivot == null:
+	# The old block figure is only the fallback. Do not animate it while it is hidden.
+	if torso_pivot == null or art_animation != null:
 		return
 
 	anim_time += delta
@@ -483,10 +501,7 @@ func update_animation(delta: float, horizontal_speed: float) -> void:
 # Lightweight fallback celebration; imported rigs can replace the visual
 # implementation without changing the match state machine.
 func celebrate_pose(time: float, intensity: float = 1.0) -> void:
-	if art_animation != null:
-		var clip := "celebrate_knee_slide" if intensity >= 0.95 else "celebrate_fist_pump"
-		_play_art(clip)
-		art_animation.seek(minf(time,art_animation.get_animation(clip).length-0.01),true)
+	hold_emotion("celebrate_knee_slide" if intensity >= 0.95 else "celebrate_fist_pump", time)
 	var raise_amount := clampf(time * 4.0, 0.0, 1.0) * intensity
 	var wave := sin(time * 8.0) * 0.14
 	left_arm_pivot.rotation = Vector3(-0.2, 0.0, -(2.35 + wave) * raise_amount)
@@ -497,6 +512,15 @@ func celebrate_pose(time: float, intensity: float = 1.0) -> void:
 	right_leg_pivot.rotation.x = 0.0
 	left_knee_pivot.rotation.x = 0.0
 	right_knee_pivot.rotation.x = 0.0
+
+
+# Plays an emotion clip at an exact time; stays in the last pose when the clip is over.
+func hold_emotion(clip: String, time: float) -> void:
+	if art_animation == null or not art_animation.has_animation(clip):
+		return
+	# No cross-fade here: seek() alone never advances a blend, the old clip would stay visible.
+	_play_art(clip, art_clip != clip)
+	art_animation.seek(clampf(time, 0.0, art_animation.get_animation(clip).length - 0.01), true)
 
 
 func reset_presentation_pose() -> void:

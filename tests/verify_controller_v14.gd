@@ -40,6 +40,7 @@ func _run() -> void:
 	tap(JOY_BUTTON_DPAD_DOWN)
 	tap(JOY_BUTTON_DPAD_DOWN)
 	if not require_ok(root.gui_get_focus_owner().name == "BtnFriendlyMatch", "Focus friendly match"): return
+	main.pre_match_enabled = false # The walk-out (1.7) has its own test
 	tap(JOY_BUTTON_A)
 	if not require_ok(not main.career_menu.visible and main.is_friendly_match, "A starts friendly match"): return
 	for p in main.home_players + main.away_players:

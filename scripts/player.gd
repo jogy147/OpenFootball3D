@@ -40,6 +40,21 @@ var tackle_cooldown: float = 0.0
 var dribble_touch_cooldown: float = 0.0
 var ai_decision_cooldown: float = 0.0
 var switch_input_grace_timer: float = 0.0
+var stumble_timer: float = 0.0          # Slowed down after a missed tackle
+
+# Goalkeeper: reaction, dive and holding the ball in the hands
+const GK_REACTION_TIME := 0.17
+const GK_DIVE_TIME := 0.62
+const GK_DIVE_SPEED := 5.2
+const GK_REACH_STANDING := 0.62
+const GK_REACH_DIVING := 1.5          # Body, arms and gloves in the dive direction
+var gk_holding: bool = false
+var gk_dive_timer: float = 0.0
+var gk_recover_timer: float = 0.0
+var gk_dive_dir: float = 0.0           # -1 / +1 along Z, 0 = stays on the feet
+var gk_dive_speed: float = 0.0
+var gk_threat_time: float = 0.0
+var gk_last_ball: Vector3 = Vector3.INF
 
 # Jump & Gravity Physics (Controlled jumping without physics launch glitches)
 @export var jump_velocity: float = 4.2
@@ -93,7 +108,8 @@ func setup_from_data(
 	p_home_pos: Vector3,
 	jersey_col: Color,
 	shorts_col: Color,
-	socks_col: Color
+	socks_col: Color,
+	slot: int = -1
 ) -> void:
 	player_data = data
 	team_side = p_team_side
@@ -109,7 +125,14 @@ func setup_from_data(
 		attr_ball_control = data.ball_control
 		current_stamina = data.current_stamina
 		p_name_str = data.player_name
+		# The lineup slot decides who keeps goal. Swapping or selling players in the
+		# career menu must never leave a team without (or with two) goalkeepers.
+		if slot == 0:
+			role = "GK"
+		elif slot > 0 and role == "GK":
+			role = "DEF"
 	_recompute_stats_from_attributes()
+	reset_match_state()
 	facing_direction = Vector3(1.0, 0.0, 0.0) if team_side == "Home" else Vector3(-1.0, 0.0, 0.0)
 	rotation.y = atan2(-facing_direction.x, -facing_direction.z)
 	if visual != null:
@@ -124,6 +147,16 @@ func _recompute_stats_from_attributes() -> void:
 	pass_power = lerpf(3.3, 5.1, clampf((attr_pass_accuracy - 40.0) / 59.0, 0.0, 1.0))
 	shoot_power = lerpf(7.5, 11.5, clampf((attr_shot_power - 40.0) / 59.0, 0.0, 1.0))
 	dribble_push_force = lerpf(1.7, 1.15, clampf((attr_ball_control - 40.0) / 59.0, 0.0, 1.0))
+
+
+func reset_match_state() -> void:
+	gk_holding = false
+	gk_dive_timer = 0.0
+	gk_recover_timer = 0.0
+	gk_threat_time = 0.0
+	gk_last_ball = Vector3.INF
+	stumble_timer = 0.0
+	ai_decision_cooldown = 0.0
 
 
 func set_human_controlled(active: bool) -> void:
@@ -149,6 +182,8 @@ func _physics_process(delta: float) -> void:
 		switch_input_grace_timer -= delta
 	if jump_cooldown > 0.0:
 		jump_cooldown -= delta
+	if stumble_timer > 0.0:
+		stumble_timer -= delta
 
 	# Check if match is paused for a set piece or menu
 	var match_allows_play := true
@@ -188,7 +223,11 @@ func _physics_process(delta: float) -> void:
 	var stamina_factor := lerpf(0.76, 1.0, clampf(current_stamina / 100.0, 0.0, 1.0))
 	var current_max_speed := (sprint_speed if wants_sprint else move_speed) * stamina_factor
 	if ball_ref != null and ball_ref.controlled_by == self:
-		current_max_speed *= 0.84 if wants_sprint else 0.78
+		current_max_speed *= 0.93 if wants_sprint else 0.88
+	if stumble_timer > 0.0:
+		current_max_speed *= 0.35
+	if gk_dive_timer > 0.0 or gk_recover_timer > 0.0:
+		move_vec = Vector3.ZERO
 
 	if move_vec.length_squared() > 0.001:
 		var desired_angle := atan2(-move_vec.x, -move_vec.z)
@@ -199,6 +238,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
 		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+
+	if role == "GK" and match_allows_play and ball_ref != null and ai_enabled:
+		_update_goalkeeper(delta)
 
 	# Soft horizontal separation between nearby players so 22 players never stack on the same spot
 	_apply_horizontal_player_separation(delta)
@@ -244,6 +286,132 @@ func _physics_process(delta: float) -> void:
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
 		visual.update_animation(delta, horiz_speed)
 
+
+
+func _attack_x() -> float:
+	return 1.0 if team_side == "Home" else -1.0
+
+
+# A shot is a fast free ball that will cross the keeper's line inside the goal frame.
+func _predict_shot() -> Dictionary:
+	if is_instance_valid(ball_ref.controlled_by):
+		return {}
+	var v := ball_ref.linear_velocity
+	var gap := global_position.x - ball_ref.global_position.x
+	if v.x * -_attack_x() < 6.5 or gap * v.x <= 0.0:
+		return {}
+	var t := gap / v.x
+	if t > 1.3:
+		return {}
+	var z := ball_ref.global_position.z + v.z * t
+	var y := ball_ref.global_position.y + v.y * t - 0.5 * gravity * t * t
+	if absf(z) > 4.4 or y > 2.9:
+		return {}
+	return {"t": t, "z": z, "y": maxf(y, 0.2)}
+
+
+func _update_goalkeeper(delta: float) -> void:
+	var ball_pos := ball_ref.global_position
+	var previous := gk_last_ball
+	gk_last_ball = ball_pos
+	if ball_ref.controlled_by != self:
+		gk_holding = false
+
+	if gk_dive_timer > 0.0:
+		gk_dive_timer -= delta
+		# The dive clip moves the body too, so the capsule only covers part of the way.
+		velocity.z = gk_dive_dir * gk_dive_speed
+		velocity.x = 0.0
+		if gk_dive_timer <= 0.0:
+			gk_recover_timer = 0.55
+			velocity.z = 0.0
+	elif gk_recover_timer > 0.0:
+		gk_recover_timer -= delta
+
+	var shot := _predict_shot()
+	if shot.is_empty():
+		gk_threat_time = 0.0
+	else:
+		gk_threat_time += delta
+		if gk_dive_timer <= 0.0 and gk_recover_timer <= 0.0 and gk_threat_time >= GK_REACTION_TIME and shot.t < 0.55:
+			_start_save(shot)
+
+	if ball_ref.controlled_by == null and previous.is_finite():
+		_try_save_contact(previous, ball_pos)
+
+	# A keeper always watches the ball instead of turning his back while sidestepping.
+	if not gk_holding and gk_recover_timer <= 0.0:
+		var look := ball_pos - global_position
+		look.y = 0.0
+		if look.length_squared() > 0.25 and look.x * _attack_x() > 0.0:
+			rotation.y = rotate_toward(rotation.y, atan2(-look.x, -look.z), delta * 9.0)
+			facing_direction = Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+
+
+func _start_save(shot: Dictionary) -> void:
+	var offset: float = shot.z - global_position.z
+	gk_dive_timer = GK_DIVE_TIME
+	if absf(offset) < 0.5:
+		gk_dive_dir = 0.0
+		if visual != null and shot.y > 1.3:
+			visual.trigger_art_action("gk_catch_high")
+		return
+	gk_dive_dir = signf(offset)
+	# Move only as far as needed, so the gloves arrive at the ball instead of flying past it.
+	gk_dive_speed = clampf((absf(offset) - 1.05) / maxf(shot.t, 0.12), 0.0, GK_DIVE_SPEED)
+	# Face straight up the pitch so the dive goes along the goal line.
+	facing_direction = Vector3(_attack_x(), 0.0, 0.0)
+	rotation.y = atan2(-facing_direction.x, 0.0)
+	var right := facing_direction.cross(Vector3.UP)
+	if visual != null:
+		visual.trigger_art_action("gk_save_dive_right" if right.z * offset > 0.0 else "gk_save_dive_left")
+
+
+# Swept test: a 25 m/s ball travels 0.4 m per tick and would skip a distance check.
+func _try_save_contact(from: Vector3, to: Vector3) -> void:
+	var speed := ball_ref.linear_velocity.length()
+	if speed < 6.0 or ball_ref.linear_velocity.x * -_attack_x() <= 0.0 or from.distance_to(to) > 1.5:
+		return
+	var plane := global_position.x + _attack_x() * 0.25
+	if (from.x - plane) * (to.x - plane) > 0.0:
+		return
+	var at := from.lerp(to, clampf((plane - from.x) / (to.x - from.x), 0.0, 1.0)) if not is_equal_approx(from.x, to.x) else to
+	var offset := at.z - global_position.z
+	var diving := gk_dive_timer > 0.0 and gk_dive_dir != 0.0
+	var reach := GK_REACH_DIVING if diving and offset * gk_dive_dir > -0.2 else GK_REACH_STANDING
+	if absf(offset) > reach or at.y > (2.25 if not diving else 2.0):
+		return
+	# Hard shots and fingertips are harder to hold. Skill comes from ball control.
+	var skill := clampf((attr_ball_control - 50.0) / 45.0, 0.0, 1.0)
+	var stretch := absf(offset) / reach
+	var save_chance := 0.94 - 0.58 * stretch * stretch - clampf((speed - 17.0) / 12.0, 0.0, 1.0) * 0.24 + skill * 0.08
+	if randf() > save_chance:
+		ball_ref.linear_velocity *= 0.8 # Slips through the gloves
+		return
+	ball_ref.last_touch_team = team_side
+	ball_ref.last_touch_player = self
+	if speed > 11.0 and match_context != null and match_context.has_method("register_save"):
+		match_context.register_save(self)
+	if speed < 15.0 + skill * 5.0 and stretch < 0.6:
+		catch_ball()
+		return
+	# Parry: wide and away from goal, never back into the net.
+	var side := signf(offset) if absf(offset) > 0.12 else (1.0 if randf() < 0.5 else -1.0)
+	ball_ref.release_control(0.22)
+	ball_ref.global_position = Vector3(plane + _attack_x() * 0.35, maxf(at.y, 0.3), at.z)
+	if absf(at.z) > 0.9 and signf(at.z) == side and randf() < 0.75:
+		# Tipped around the post: corner kick
+		ball_ref.linear_velocity = Vector3(-_attack_x() * randf_range(1.5, 2.6), randf_range(1.5, 3.0), side * randf_range(9.0, 11.5))
+	else:
+		ball_ref.linear_velocity = Vector3(_attack_x() * randf_range(1.0, 4.5), randf_range(1.0, 3.0), side * randf_range(5.0, 9.0))
+
+
+func catch_ball() -> void:
+	ball_ref.take_control(self)
+	gk_holding = true
+	velocity.z *= 0.3
+	if visual != null and gk_dive_timer <= 0.0:
+		visual.trigger_art_action("gk_catch_high")
 
 
 func _apply_horizontal_player_separation(delta: float) -> void:
@@ -329,53 +497,167 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 	var own_goal := Vector3(-goal.x, 0.0, 0.0)
 	var holder := ball_ref.controlled_by as Player
 	var own_possession := holder != null and holder.team_side == team_side
+	# A pass on its way is still our attack; otherwise the shape would collapse on every pass.
+	if holder == null and is_instance_valid(ball_ref.intended_receiver):
+		own_possession = ball_ref.intended_receiver.get("team_side") == team_side
 	is_sprinting = false
 
-	# The owner carries the ball before choosing a deliberate action.
 	if holder == self:
-		var pressure: float = match_context.nearest_opponent_distance(self) if match_context != null else 10.0
-		var mate: Player = match_context.find_best_pass_target(self) if match_context != null else null
-		if ball_ref.possession_age > 1.20 and ai_decision_cooldown <= 0.0:
-			ai_decision_cooldown = 0.65
-			if role != "GK" and my_pos.distance_to(goal) < 12.5 and absf(my_pos.z) < 9.0:
-				if perform_shoot(goal - my_pos): return Vector2.ZERO
-			if mate != null and (role == "GK" or pressure < 2.4 or ball_ref.possession_age > 3.1):
-				var distance := my_pos.distance_to(mate.global_position)
-				if perform_pass(mate.global_position - my_pos, distance, mate): return Vector2.ZERO
-		if role == "GK":
-			if ball_ref.possession_age > 1.3: perform_pass(Vector3(attack_x, 0, 0), 15.0)
-			return Vector2.ZERO
-		var carry_goal := my_pos + Vector3(attack_x * 6.0, 0.0, 0.0)
-		carry_goal.x = clampf(carry_goal.x, -pitch_half_length + 3.0, pitch_half_length - 3.0)
-		carry_goal.z = clampf(my_pos.z * 0.72, -pitch_half_width + 3.0, pitch_half_width - 3.0)
-		if match_context != null:
-			carry_goal += match_context.dribble_escape(self) * 3.5
-		return _steer_towards(carry_goal, 0.7)
+		return _ai_with_ball(goal, attack_x)
 
 	if role == "GK":
-		var gk_target := Vector3(own_goal.x + attack_x * 1.4, 0.0, clampf(ball_pos.z * 0.5, -3.0, 3.0))
-		if holder == null and dist_to_ball < 4.0 and absf(ball_pos.x - own_goal.x) < 6.0:
+		# Stay on the line between ball and goal, a little further out for far balls.
+		var depth := clampf(absf(ball_pos.x - own_goal.x) * 0.06, 0.7, 2.6)
+		var gk_target := Vector3(own_goal.x + attack_x * depth, 0.0, clampf(ball_pos.z * 0.34, -2.6, 2.6))
+		if holder == null and dist_to_ball < 5.0 and absf(ball_pos.x - own_goal.x) < 7.0 and absf(ball_pos.z) < 7.0 and ball_ref.linear_velocity.length() < 9.0:
 			gk_target = ball_pos
-		return _steer_towards(gk_target, 0.4)
+			is_sprinting = true
+		return _steer_towards(gk_target, 0.25)
+
+	# A pass receiver meets the ball instead of waiting for it.
+	if holder == null and ball_ref.intended_receiver == self:
+		is_sprinting = dist_to_ball > 5.0
+		return _steer_towards(_interception_point(ball_pos), 0.3)
 
 	# Only the selected defender presses; teammates keep their passing/marking lanes.
 	if not own_possession and match_context != null and match_context.is_closest_chaser(self):
 		if holder == null:
-			var interception := ball_pos + Vector3(ball_ref.linear_velocity.x, 0.0, ball_ref.linear_velocity.z) * 0.15
-			is_sprinting = dist_to_ball > 7.0
-			return _steer_towards(interception, 0.45)
+			is_sprinting = dist_to_ball > 4.0
+			return _steer_towards(_interception_point(ball_pos), 0.35)
+		if holder.gk_holding:
+			return _steer_towards(Vector3(ball_pos.x - attack_x * 7.0, 0.0, ball_pos.z), 0.5)
 		var approach := ball_pos - Vector3(attack_x, 0.0, 0.0) * 0.7
+		is_sprinting = dist_to_ball > 3.0
 		if dist_to_ball < 1.23 and ball_ref.possession_lock <= 0.0 and ai_decision_cooldown <= 0.0:
 			ai_decision_cooldown = 0.55
-			perform_tackle()
+			var duel := 0.52 + (attr_ball_control - holder.attr_ball_control) * 0.006
+			if randf() < duel:
+				if perform_tackle() and randf() < 0.4:
+					# Poked away rather than won cleanly: loose balls, throw-ins, corners.
+					var away := facing_direction.rotated(Vector3.UP, randf_range(-1.2, 1.2))
+					ball_ref.kick(away, randf_range(2.0, 4.6), 0.15)
+			else:
+				# Missed: the dribbler gets a real chance to break away.
+				tackle_cooldown = 1.05
+				stumble_timer = 0.7
+				ball_ref.possession_lock = maxf(ball_ref.possession_lock, 0.45)
+				if visual != null:
+					visual.trigger_art_action("tackle_slide")
 		return _steer_towards(approach, 0.35)
 
-	var shift_x := ball_pos.x * 0.34 + attack_x * (3.0 if own_possession else -1.8)
-	var shift_z := ball_pos.z * (0.12 if own_possession else 0.24)
-	# Wide players stay wide when attacking. Defenders compact behind the ball.
-	var width_factor := 1.0 if own_possession else 0.82
-	var tactical_target := Vector3(home_position.x + shift_x, 0.0, home_position.z * width_factor + shift_z)
-	return _steer_towards(tactical_target, 1.05) * 0.82
+	return _steer_towards(_tactical_target(ball_pos, attack_x, own_possession), 0.8) * (0.95 if own_possession else 0.9)
+
+
+func _interception_point(ball_pos: Vector3) -> Vector3:
+	var v := Vector3(ball_ref.linear_velocity.x, 0.0, ball_ref.linear_velocity.z)
+	var gap := ball_pos - global_position
+	gap.y = 0.0
+	return ball_pos + v * clampf(gap.length() / (move_speed + v.length()), 0.0, 0.9)
+
+
+func _tactical_target(ball_pos: Vector3, attack_x: float, own_possession: bool) -> Vector3:
+	var target := home_position
+	if own_possession:
+		# The whole team moves up; forwards offer themselves ahead of the ball.
+		var push := {"DEF": 3.0, "MID": 7.0, "ST": 9.0}
+		target.x += ball_pos.x * 0.62 + attack_x * float(push.get(role, 5.0))
+		target.z = home_position.z + ball_pos.z * 0.12
+		if role == "ST":
+			var ahead := ball_pos.x * attack_x + 5.5
+			target.x = attack_x * clampf(maxf(target.x * attack_x, ahead), -10.0, pitch_half_length - 4.5)
+			if ball_pos.x * attack_x > 14.0:
+				target.z *= 0.6 # Attack the box
+		elif role == "MID" and ball_pos.x * attack_x > 12.0:
+			target.x = attack_x * minf(target.x * attack_x, pitch_half_length - 11.0)
+		# Step out of the marker's shadow to open a passing lane.
+		if match_context != null:
+			target += match_context.dribble_escape(self) * 1.8
+	else:
+		target.x += ball_pos.x * 0.52 - attack_x * 1.8
+		target.z = home_position.z * 0.8 + ball_pos.z * 0.26
+		if role == "DEF" and ball_pos.x * attack_x < -12.0:
+			target.x = -attack_x * (pitch_half_length - 6.5)
+			target.z = home_position.z * 0.45 + ball_pos.z * 0.35
+		if role != "ST" and match_context != null:
+			var mark: Player = match_context.opponent_near(self, target, 6.5)
+			if mark != null:
+				var goal_side := mark.global_position - Vector3(attack_x * 1.3, 0.0, 0.0)
+				target = target.lerp(Vector3(goal_side.x, 0.0, goal_side.z), 0.6)
+	return target
+
+
+# Decisions of the player on the ball: shoot, pass or dribble.
+func _ai_with_ball(goal: Vector3, attack_x: float) -> Vector2:
+	var my_pos := global_position
+	var age := ball_ref.possession_age
+	var pressure: float = match_context.nearest_opponent_distance(self) if match_context != null else 10.0
+	if role == "GK":
+		if age > 1.3 and ai_decision_cooldown <= 0.0:
+			ai_decision_cooldown = 0.5
+			var target: Player = match_context.find_best_pass_target(self) if match_context != null else null
+			if target != null:
+				perform_pass(target.global_position - my_pos, my_pos.distance_to(target.global_position), target)
+			elif age > 3.0:
+				perform_pass(Vector3(attack_x, 0.0, 0.0), 18.0)
+		return Vector2.ZERO
+
+	if ai_decision_cooldown <= 0.0 and age > 0.30:
+		ai_decision_cooldown = 0.22
+		var to_goal := goal - my_pos
+		to_goal.y = 0.0
+		var distance := to_goal.length()
+		# 1 in front of goal, 0 on the goal line next to the post
+		var angle := clampf(absf(to_goal.x) / maxf(distance, 0.1), 0.0, 1.0)
+		if distance < 15.5 and angle > 0.45:
+			var wish := clampf((16.0 - distance) / 12.0, 0.0, 1.0) * angle
+			if match_context != null and not match_context.lane_is_free(self, to_goal.normalized(), minf(distance, 5.0), 0.55):
+				wish *= 0.35
+			if (distance < 6.5 and angle > 0.6) or randf() < wish * 0.17:
+				if ai_shoot(goal, pressure):
+					return Vector2.ZERO
+		var mate: Player = match_context.find_best_pass_target(self) if match_context != null else null
+		if mate != null:
+			var advance := (mate.global_position.x - my_pos.x) * attack_x
+			var wants_pass := pressure < 1.9 or (advance > 3.0 and randf() < 0.22) or age > 3.2
+			if wants_pass and (advance > -7.0 or pressure < 1.4):
+				var lead := mate.global_position + Vector3(mate.velocity.x, 0.0, mate.velocity.z) * 0.45
+				if perform_pass(lead - my_pos, my_pos.distance_to(lead), mate):
+					return Vector2.ZERO
+
+		if pressure < 1.7 and my_pos.x * attack_x < -13.0:
+			# No way out near the own goal: clear it long towards the wing.
+			var wing := signf(my_pos.z) if absf(my_pos.z) > 1.0 else (1.0 if randf() < 0.5 else -1.0)
+			var clearance := Vector3(attack_x, 0.0, wing * randf_range(0.35, 1.1)).normalized()
+			ball_ref.last_touch_team = team_side
+			ball_ref.last_touch_player = self
+			ball_ref.kick(clearance, randf_range(6.0, 8.0), randf_range(1.2, 2.2))
+			if visual != null:
+				visual.trigger_shoot_anim()
+			return Vector2.ZERO
+
+	var carry := my_pos + Vector3(attack_x * 6.0, 0.0, 0.0)
+	if absf(home_position.z) > 7.0:
+		carry.z = lerpf(my_pos.z, signf(home_position.z) * (pitch_half_width - 4.0), 0.5)
+	# Cut inside near the box instead of running over the goal line.
+	var progress := my_pos.x * attack_x
+	if progress > pitch_half_length - 9.0:
+		carry = carry.lerp(Vector3(goal.x - attack_x * 5.0, 0.0, 0.0), 0.6)
+	carry.x = clampf(carry.x, -pitch_half_length + 3.0, pitch_half_length - 3.0)
+	carry.z = clampf(carry.z, -pitch_half_width + 3.0, pitch_half_width - 3.0)
+	if match_context != null:
+		carry += match_context.dribble_escape(self) * 3.5
+		is_sprinting = match_context.lane_is_free(self, Vector3(attack_x, 0.0, 0.0), 6.0, 2.0)
+	return _steer_towards(carry, 0.7)
+
+
+# Aim for the corner the keeper covers less, with an error that depends on skill and pressure.
+func ai_shoot(goal: Vector3, pressure: float) -> bool:
+	var corner := 1.0 if randf() < 0.5 else -1.0
+	var keeper: Player = match_context.keeper_of("Away" if team_side == "Home" else "Home") if match_context != null else null
+	if keeper != null and randf() < 0.75:
+		corner = -1.0 if keeper.global_position.z > global_position.z * 0.3 else 1.0
+	var aim := Vector3(goal.x + _attack_x() * 0.8, 0.0, corner * randf_range(1.5, 3.1))
+	return perform_shoot(aim - global_position, randf_range(0.85, 1.65), clampf(2.6 - pressure, 0.0, 2.0))
 
 
 func _steer_towards(target_pos: Vector3, stop_radius: float) -> Vector2:
@@ -402,6 +684,8 @@ func can_interact_with_ball(target_ball: Ball = null) -> bool:
 func perform_pass(custom_direction: Vector3 = Vector3.ZERO, target_distance: float = 0.0, receiver: Player = null) -> bool:
 	if not can_interact_with_ball():
 		return false
+	if gk_holding:
+		_drop_from_hands()
 	var dir := custom_direction
 	if dir.length_squared() <= 0.001:
 		if match_context != null and match_context.has_method("find_best_pass_target"):
@@ -422,7 +706,8 @@ func perform_pass(custom_direction: Vector3 = Vector3.ZERO, target_distance: flo
 	ball_ref.last_touch_player = self
 	var power := pass_power
 	if target_distance > 0.0:
-		power = clampf(2.0 + target_distance * 0.16, 2.4, pass_power + 0.8)
+		power = clampf(2.3 + target_distance * 0.18, 2.6, pass_power + 1.0)
+		dir = _with_error(dir, lerpf(7.0, 2.0, _skill(attr_pass_accuracy)))
 	ball_ref.kick(dir, power, 0.035)
 	ball_ref.intended_receiver = receiver
 	dribble_touch_cooldown = 0.25
@@ -431,10 +716,44 @@ func perform_pass(custom_direction: Vector3 = Vector3.ZERO, target_distance: flo
 	return true
 
 
-func perform_shoot(custom_direction: Vector3 = Vector3.ZERO) -> bool:
+func _skill(value: float) -> float:
+	return clampf((value - 45.0) / 50.0, 0.0, 1.0)
+
+
+func _with_error(dir: Vector3, degrees: float) -> Vector3:
+	return dir.rotated(Vector3.UP, deg_to_rad(randfn(0.0, degrees)))
+
+
+func _drop_from_hands() -> void:
+	gk_holding = false
+	ball_ref.global_position = global_position + facing_direction * 0.7 + Vector3(0.0, 0.3, 0.0)
+	ball_ref.linear_velocity = Vector3.ZERO
+
+
+# Human shots: holding up/down picks the corner, otherwise the shot follows the player's
+# facing but is kept inside the posts when he is roughly facing the goal.
+func _assisted_shot_direction() -> Vector3:
+	var line := Vector3((pitch_half_length + 0.5) * _attack_x(), 0.0, 0.0)
+	var to_goal := line - global_position
+	to_goal.y = 0.0
+	if to_goal.length() > 24.0 or facing_direction.dot(to_goal.normalized()) < 0.70:
+		return facing_direction
+	var aim_z := 0.0
+	var steer := _get_movement_input().y
+	if absf(steer) > 0.3:
+		aim_z = signf(steer) * 2.85
+	elif facing_direction.x * _attack_x() > 0.05:
+		aim_z = clampf(global_position.z + facing_direction.z * absf(to_goal.x / facing_direction.x), -2.85, 2.85)
+	line.z = aim_z
+	return line - global_position
+
+
+func perform_shoot(custom_direction: Vector3 = Vector3.ZERO, lift: float = -1.0, pressure: float = 0.0) -> bool:
 	if not can_interact_with_ball():
 		return false
-	var dir := custom_direction if custom_direction.length_squared() > 0.001 else facing_direction
+	if gk_holding:
+		_drop_from_hands()
+	var dir := custom_direction if custom_direction.length_squared() > 0.001 else _assisted_shot_direction()
 	dir.y = 0.0
 	dir = dir.normalized()
 	facing_direction = dir
@@ -442,7 +761,10 @@ func perform_shoot(custom_direction: Vector3 = Vector3.ZERO) -> bool:
 
 	ball_ref.last_touch_team = team_side
 	ball_ref.last_touch_player = self
-	ball_ref.kick(dir, shoot_power, shoot_lift)
+	dir = _with_error(dir, lerpf(4.5, 1.6, _skill(attr_shot_power)) + pressure * 1.6)
+	ball_ref.kick(dir, shoot_power, lift if lift >= 0.0 else shoot_lift)
+	if match_context != null and match_context.has_method("register_shot"):
+		match_context.register_shot(self)
 	dribble_touch_cooldown = 0.30
 	if visual != null:
 		visual.trigger_shoot_anim()
@@ -459,7 +781,7 @@ func perform_tackle() -> bool:
 	if ball_ref.restart_touch_lock > 0.0 or ball_ref.pickup_lock > 0.0 or ball_ref.global_position.y > global_position.y + 0.8:
 		return false
 	var holder := ball_ref.controlled_by as Player
-	if holder == self or (holder != null and holder.team_side == team_side):
+	if holder == self or (holder != null and (holder.team_side == team_side or holder.gk_holding)):
 		return false
 	var to_ball := ball_ref.global_position - global_position
 	to_ball.y = 0.0

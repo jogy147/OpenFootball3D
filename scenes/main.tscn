@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://scripts/goal_detector.gd" id="6_goal"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_goal"]
-size = Vector3(1.8, 2.4, 7.1)
+size = Vector3(1.46, 2.4, 7.1)
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -35,7 +35,7 @@ target_path = NodePath("../Player")
 ball_path = NodePath("../Ball")
 
 [node name="GoalLeftDetector" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.0, 1.22, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -31.17, 1.22, 0)
 script = ExtResource("6_goal")
 defending_team = "Home"
 scoring_team = "Away"
@@ -44,7 +44,7 @@ scoring_team = "Away"
 shape = SubResource("BoxShape3D_goal")
 
 [node name="GoalRightDetector" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.0, 1.22, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.17, 1.22, 0)
 script = ExtResource("6_goal")
 defending_team = "Away"
 scoring_team = "Home"

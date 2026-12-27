@@ -15,6 +15,8 @@ var art_stadium: Node3D
 var art_lod := "low"
 var art_size := "medium"
 var show_stadium := true
+var crowd: StadiumCrowd = null
+var crowd_teams := [Color(0.10, 0.36, 0.86), Color(0.84, 0.14, 0.18), "HEIM"]
 
 func apply_art(lod: String, stadium_size: String) -> bool:
 	var root := Node3D.new()
@@ -53,6 +55,13 @@ func apply_art(lod: String, stadium_size: String) -> bool:
 	add_child(root)
 	art_stadium = stadium
 	art_stadium.visible = show_stadium
+	crowd = StadiumCrowd.new()
+	crowd.name = "Crowd"
+	stadium.add_child(crowd)
+	crowd.home_color = crowd_teams[0]
+	crowd.away_color = crowd_teams[1]
+	crowd.home_text = crowd_teams[2]
+	crowd.build(stadium_size, lod)
 	art_lod = lod
 	art_size = stadium_size
 	return true
@@ -69,6 +78,12 @@ func _ready() -> void:
 	_build_goal(pitch_length * 0.5, 1.0, "GoalRight")
 	_build_stadium_tribunes()
 	apply_art(art_lod, art_size)
+
+
+func set_crowd_teams(home: Color, away: Color, text: String) -> void:
+	crowd_teams = [home, away, text]
+	if is_instance_valid(crowd):
+		crowd.set_teams(home, away, text)
 
 
 func set_stadium_details_visible(show_details: bool) -> void:
