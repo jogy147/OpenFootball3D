@@ -1,3 +1,9 @@
+openfootball3d (2.4.1-1) unstable; urgency=medium
+
+  * Penalties from behind the taker: choose the spot, meet the right power
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 22:15:00 +0100
+
 openfootball3d (2.4.0-1) unstable; urgency=medium
 
   * Players improve, age and retire, talents come up every summer

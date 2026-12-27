@@ -203,7 +203,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 2.4"
+	title.text = "OPENFOOTBALL 3D – VERSION 2.4.1"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -1082,7 +1082,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v2.4 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v2.4.1 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -1344,7 +1344,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v2.4 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v2.4.1 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,

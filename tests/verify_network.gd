@@ -97,6 +97,13 @@ func run_host() -> void:
 	check(await wait_until(func() -> bool: return game.match_state == S.THROW_IN and game.events.awaiting_kick, 6.0), "Host waits for the guest's throw-in")
 	check(await wait_until(func() -> bool: return game.match_state == S.PLAYING and game.set_piece_timer > 1.0, 9.0), "Guest throws")
 	await pause(1.5)
+	if game.match_state != S.PLAYING:
+		await wait_until(func() -> bool: return game.match_state == S.PLAYING, 20.0)
+	game.events._setup_penalty("Away")
+	check(await wait_until(func() -> bool: return game.match_state == S.PLAYING, 12.0) and game.events.penalty_aim.x > 0.6, "Guest aims and takes his penalty (%s)" % game.events.penalty_aim)
+	await pause(1.5)
+	await wait_until(func() -> bool: return game.match_state == S.PLAYING, 20.0)
+	await pause(4.0) # The commentator finishes his sentence
 	var hurt := game.away_players[7]
 	game.events.injure(hurt)
 	check(game.is_paused() and hurt.injured, "An injury in the guest's team waits for his decision")
@@ -177,7 +184,21 @@ func run_guest() -> void:
 	await pause(0.4)
 	check("EINWURF" in game.keeper_label.text and game.keeper_label.visible and game.aim_line.visible, "with help and landing spot")
 	game._human_action("pass")
-	check(await wait_until(func() -> bool: return game.career_menu.visible, 15.0), "Injury calls the guest")
+	check(await wait_until(func() -> bool: return game.match_state == S.PENALTY and game.events.awaiting_kick, 25.0), "Guest sees his penalty")
+	await pause(0.2)
+	check(game.penalty_mark.visible and game.camera.goal_view != 0.0, "from behind the taker, with a target")
+	key = key.duplicate()
+	key.keycode = KEY_D
+	key.physical_keycode = KEY_D
+	key.pressed = true
+	Input.parse_input_event(key)
+	await pause(0.4)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
+	await pause(0.1)
+	game._human_action("shoot", 0.66)
+	check(await wait_until(func() -> bool: return game.career_menu.visible, 35.0), "Injury calls the guest")
 	await pause(0.3)
 	game.career_menu._on_coach_substitute()
 	await pause(0.5)

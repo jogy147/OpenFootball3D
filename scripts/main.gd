@@ -133,6 +133,10 @@ var power_bar: ColorRect
 var power_fill: ColorRect
 var aim_line: MeshInstance3D
 var aim_spot: MeshInstance3D
+var penalty_mark: MeshInstance3D       # Target in the goal
+var penalty_view := 0.0                # Seconds the camera still stays behind the taker
+var _penalty_fresh := true
+var _ring_hidden := false
 var controller_menu_dir := Vector2i.ZERO
 var controller_repeat := 0.0
 const RING_COLORS := [Color(1.0, 0.88, 0.12), Color(0.25, 0.90, 1.0)] # First and second player at this computer
@@ -431,6 +435,28 @@ func _setup_hud_extensions() -> void:
 	aim_spot = MeshInstance3D.new()
 	aim_spot.mesh = spot_mesh
 	aim_line.add_child(aim_spot)
+	penalty_mark = MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.80
+	ring.outer_radius = 1.0
+	ring.rings = 32
+	ring.ring_segments = 6
+	penalty_mark.mesh = ring
+	penalty_mark.rotation.z = PI * 0.5 # Upright in the goal
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.no_depth_test = true
+	penalty_mark.material_override = glow
+	penalty_mark.hide()
+	add_child(penalty_mark)
+	for bar: ColorRect in [power_bar, second_bar]:
+		var zone := ColorRect.new()
+		zone.name = "Zone"
+		zone.position = Vector2(2.0 + 296.0 * MatchEvents.PENALTY_BEST.x, -5.0)
+		zone.size = Vector2(296.0 * (MatchEvents.PENALTY_BEST.y - MatchEvents.PENALTY_BEST.x), 28.0)
+		zone.color = Color(0.30, 1.0, 0.45, 0.45)
+		zone.hide()
+		bar.add_child(zone)
 
 	# Offside line as on television
 	var mark := BoxMesh.new()
@@ -1197,9 +1223,11 @@ func _press_second(kind: String, key: int) -> void:
 	if p == null:
 		return
 	var placed := events.awaiting_kick and couch == 1 and set_piece_team == "Away"
+	if placed and match_state == MatchState.PENALTY and kind == "pass":
+		kind = "shoot"
 	if placed and match_state == MatchState.CORNER and kind in ["curl", "chip"]:
 		kind = "shoot"
-	var charged: bool = (placed and match_state in [MatchState.CORNER, MatchState.GOAL_KICK, MatchState.THROW_IN]) or p.gk_holding or (kind in ["pass", "chip"] and (match_state == MatchState.PLAYING or (placed and match_state == MatchState.FREE_KICK)))
+	var charged: bool = (placed and match_state in [MatchState.CORNER, MatchState.GOAL_KICK, MatchState.THROW_IN, MatchState.PENALTY]) or p.gk_holding or (kind in ["pass", "chip"] and (match_state == MatchState.PLAYING or (placed and match_state == MatchState.FREE_KICK)))
 	if charged:
 		second_charging = kind
 		second_time = 0.0
@@ -1217,8 +1245,11 @@ func _press_action(kind: String, key: int = 0) -> void:
 	var corner := match_state == MatchState.CORNER and events.awaiting_kick
 	if corner and kind in ["curl", "chip"]:
 		kind = "shoot"
+	var penalty := match_state == MatchState.PENALTY and events.awaiting_kick and kind in ["pass", "shoot", "curl", "chip"]
+	if penalty and kind == "pass":
+		kind = "shoot"
 	var keeper := keeper_kicks() and kind in ["pass", "shoot", "curl", "chip"]
-	if corner or keeper or (kind in ["pass", "chip"] and (match_state == MatchState.PLAYING or (events.awaiting_kick and match_state == MatchState.FREE_KICK))):
+	if corner or penalty or keeper or (kind in ["pass", "chip"] and (match_state == MatchState.PLAYING or (events.awaiting_kick and match_state == MatchState.FREE_KICK))):
 		charging = kind
 		charge_time = 0.0
 		charge_key = key
@@ -1247,7 +1278,7 @@ func current_charge() -> float:
 
 
 func _update_charge(delta: float) -> void:
-	var chargeable := [MatchState.PLAYING, MatchState.CORNER, MatchState.FREE_KICK, MatchState.GOAL_KICK, MatchState.THROW_IN]
+	var chargeable := [MatchState.PLAYING, MatchState.CORNER, MatchState.FREE_KICK, MatchState.GOAL_KICK, MatchState.THROW_IN, MatchState.PENALTY]
 	if charging != "":
 		charge_time += delta
 		if is_paused() or not match_state in chargeable:
@@ -1269,6 +1300,53 @@ func _update_charge(delta: float) -> void:
 		var from := Vector3(ball.global_position.x, 0.06, ball.global_position.z)
 		_show_aim(from, events.corner_target(from, second_direction() if second_turn else local_direction(), charge2 if second_turn else charge))
 	_show_keeper_help(charge, charge2)
+	_update_penalty(delta, charge2 if second_turn else charge, second_turn)
+
+
+# Camera behind the taker, target in the goal, the right power on the bar.
+func _update_penalty(delta: float, charge: float, second_turn: bool) -> void:
+	var here := match_state == MatchState.PENALTY
+	if here:
+		penalty_view = 1.4
+	else:
+		penalty_view = penalty_view - delta if match_state == MatchState.PLAYING and not is_paused() else 0.0
+	var series := shootout.active or (net.guest_match() and current_half >= 4 and match_minute >= 120.0) or (training.active and training.mode == "elfmeter")
+	if not here and penalty_view <= 0.0 and not series:
+		camera.goal_view = 0.0
+	elif here or camera.goal_view == 0.0:
+		camera.goal_view = signf(ball.global_position.x) if absf(ball.global_position.x) > 10.0 else camera.goal_view
+	var mine := here and events.awaiting_kick and not career_menu.visible and (second_turn or net.guest_match() == (set_piece_team == "Away"))
+	penalty_mark.visible = mine
+	var shooter := active_player if net.guest_match() else set_piece_taker
+	if here and shooter != null:
+		shooter.visual.set_active_indicator(false) # Ring and name would hide the goal
+		_ring_hidden = true
+	elif _ring_hidden:
+		_ring_hidden = false
+		if active_player != null and match_state == MatchState.PLAYING:
+			active_player.visual.set_active_indicator(active_player.is_human_controlled or net.guest_match(), ring_color(active_player))
+		if couch > 0 and second_player() != null:
+			second_player().visual.set_active_indicator(true, RING_COLORS[1])
+	for bar: ColorRect in [power_bar, second_bar]:
+		var zone := bar.get_node("Zone") as ColorRect
+		zone.visible = here
+		if mine and bar == (second_bar if second_turn else power_bar):
+			bar.show()
+	if not mine or set_piece_taker == null and not net.guest_match():
+		_penalty_fresh = true
+		return
+	if _penalty_fresh and net.guest_match():
+		events.penalty_aim = Vector2(0.0, 1.0)
+	_penalty_fresh = false
+	events.move_penalty_aim(second_direction() if second_turn else local_direction(), delta)
+	var taker := active_player if net.guest_match() else set_piece_taker
+	var error := MatchEvents.penalty_error(taker, charge)
+	var side := camera.goal_view
+	penalty_mark.global_position = Vector3(side * 29.95, events.penalty_aim.y, side * events.penalty_aim.x)
+	# The ring shows how far the ball may stray: it grows when the shot gets too hard.
+	penalty_mark.scale = Vector3.ONE * (0.26 + error.x * 1.1)
+	var fine := charge >= MatchEvents.PENALTY_BEST.x and charge <= MatchEvents.PENALTY_BEST.y
+	(penalty_mark.material_override as StandardMaterial3D).albedo_color = Color(0.35, 1.0, 0.45) if fine else (Color(1.0, 0.35, 0.25) if charge > MatchEvents.PENALTY_BEST.y else Color(1.0, 0.88, 0.2))
 
 
 func _show_power(bar: ColorRect, fill: ColorRect, charge: float) -> void:
@@ -1330,6 +1408,8 @@ func _show_keeper_help(charge: float, charge2: float) -> void:
 # Keyboard and controller end up here.
 func _human_action(kind: String, charge: float = 0.0) -> void:
 	if net.guest_match():
+		if match_state == MatchState.PENALTY:
+			net.send_action("aim:%.2f:%.2f" % [events.penalty_aim.x, events.penalty_aim.y])
 		net.send_action(kind, charge)
 		return
 	if events.awaiting_kick:

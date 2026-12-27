@@ -207,9 +207,8 @@ func test_free_kick_and_penalty() -> void:
 					outside = outside and p.global_position.x < 17.5
 			check(outside, "Everybody else waits outside the box")
 		if game.events.awaiting_kick:
-			game.active_player.simulated_input_dir = Vector2(0.0, 1.0 if i % 4 == 0 else -1.0)
-			press(KEY_R)
-			game.active_player.simulated_input_dir = Vector2.ZERO
+			game.events.penalty_aim = Vector2(2.8 if i % 4 == 0 else -2.8, 0.7)
+			game._human_action("shoot", 0.66)
 		await wait_for(S.PLAYING, 200)
 		await ticks(50)
 		goals += game.score_home + game.score_away

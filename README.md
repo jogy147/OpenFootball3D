@@ -1,7 +1,7 @@
 # OpenFootball3D 2.4 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **2.4.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.4.1** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
 **[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
@@ -351,3 +351,12 @@ Test: `verify_match_v23.gd`
 - **Vermittlungsserver als Paket für Debian 12:** `packaging/build_server_deb.sh`, Anleitung in `server/ANLEITUNG.md`.
 
 Test: `verify_match_v24.gd`
+
+### 2.4.1 – Neuer Elfmeter
+
+- Die Kamera steht hinter dem Schützen, ein Ring zeigt das Ziel im Tor. Bewegt wird er mit der Laufsteuerung.
+- Schuss halten lädt die Kraft, im grünen Bereich loslassen. Zu schwach: Der Torwart hat Zeit. Zu fest: Der Ball streut und geht oft drüber, der Ring wächst mit.
+- Angeschnitten täuscht den Torwart öfter, ist aber ungenauer. Der Lupfer lebt davon, dass er springt.
+- Gilt im Spiel, im Elfmeterschießen, beim Training, zu zweit und im Netzspiel (beide brauchen dieselbe Version).
+
+Test: `verify_match_v241.gd`

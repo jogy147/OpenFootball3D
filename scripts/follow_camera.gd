@@ -15,6 +15,9 @@ var target: Node3D = null
 var ball_target: Node3D = null
 var ahead := Vector3.ZERO         # Extra look towards a target, for the keeper
 var _ahead := Vector3.ZERO
+var goal_view := 0.0              # -1 or 1: stand behind the penalty taker and look at that goal
+var _was_goal_view := 0.0
+var _wide_fov := 0.0
 
 
 func _ready() -> void:
@@ -31,6 +34,14 @@ func set_zoom_scale(new_zoom: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if goal_view != 0.0:
+		if _was_goal_view == 0.0:
+			_wide_fov = fov
+		_was_goal_view = goal_view
+		fov = 40.0 # The goal fills more of the picture
+		global_position = Vector3(goal_view * 13.6, 3.7, 0.0)
+		look_at(Vector3(goal_view * 30.0, 0.9, 0.0), Vector3.UP)
+		return
 	if target == null and ball_target == null:
 		return
 
@@ -59,6 +70,10 @@ func _physics_process(delta: float) -> void:
 	dynamic_zoom *= 1.0 + minf(_ahead.length() * 0.018, 0.4)
 
 	var desired_position := clamped_focus + base_offset * dynamic_zoom
+	if _was_goal_view != 0.0:
+		_was_goal_view = 0.0
+		fov = _wide_fov
+		global_position = desired_position # A cut, no flight across the pitch
 	global_position = global_position.lerp(desired_position, clampf(smooth_speed * delta, 0.0, 1.0))
 
 	var look_target := global_position - base_offset * dynamic_zoom + Vector3(0.0, 0.5, 0.0)

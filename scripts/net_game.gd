@@ -612,6 +612,12 @@ func send_action(kind: String, charge: float = 0.0) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _action(kind: String, charge: float) -> void:
 	if hosting_match() and multiplayer.get_remote_sender_id() == guest_id:
+		if kind.begins_with("aim:"): # Where the guest wants to put his penalty
+			var x := kind.get_slice(":", 1).to_float()
+			var y := kind.get_slice(":", 2).to_float()
+			if is_finite(x) and is_finite(y) and game.set_piece_team == "Away":
+				game.events.penalty_aim = Vector2(clampf(x, -3.6, 3.6), clampf(y, 0.15, 2.35))
+			return
 		game.guest_action(kind, clampf(charge, 0.0, 1.0) if is_finite(charge) else 0.0)
 
 

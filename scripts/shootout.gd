@@ -92,8 +92,10 @@ func _next() -> void:
 	if _side == "Home":
 		game.set_active_human_player(taker)
 	game.events._setup_penalty(_side, taker)
-	game.show_banner("ELFMETERSCHIESSEN  %s %s %s" % [game.home_team_data.short_name, score_text(), game.away_team_data.short_name],
-		"%s schießt%s" % [taker.player_data.player_name, "  ·  Ecke mit W/S oder Stick, dann Schuss" if game.events.awaiting_kick else ""], Color.TRANSPARENT)
+	var title := "ELFMETERSCHIESSEN  %s %s %s   ·   %s" % [game.home_team_data.short_name, score_text(), game.away_team_data.short_name, taker.player_data.player_name]
+	game.show_banner(title, "schießt", Color.TRANSPARENT)
+	if game.events.awaiting_kick:
+		game.goal_banner.text = game.events.penalty_help(title)
 
 
 # While the ball is on its way

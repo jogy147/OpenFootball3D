@@ -154,6 +154,7 @@ func show_help() -> void:
 		return
 	var help: String = {
 		"pass": "{pass} halten = weiter · Richtung mit {move}",
+		"elfmeter": "Zielen: {move} · {shoot} halten, im grünen Bereich loslassen",
 		"ecke": "{move} zielen · {shoot} Flanke · {pass} flach",
 	}.get(mode, "{shoot} Schuss · {curl} angeschnitten · {chip} Lupfer")
 	var text := game.keys.fill(help, game.controller_prompt)

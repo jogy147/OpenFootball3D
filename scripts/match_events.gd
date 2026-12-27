@@ -6,6 +6,7 @@ class_name MatchEvents
 const BOX_DEPTH := 12.5        # Same lines as the pitch model
 const BOX_HALF_WIDTH := 12.5
 const PENALTY_DISTANCE := 8.5
+const PENALTY_BEST := Vector2(0.55, 0.78) # Share of the power bar that is just right
 const MAX_SUBSTITUTIONS := 5
 const YELLOW := Color(1.0, 0.86, 0.10)
 const RED := Color(0.90, 0.10, 0.12)
@@ -26,6 +27,7 @@ var formation := {"Home": "4-3-3", "Away": "4-3-3"}
 var foul_count := {"Home": 0, "Away": 0}
 var awaiting_kick := false          # A human free kick or penalty waits for input
 var half_time_menu_shown := false
+var penalty_aim := Vector2(0.0, 1.0)  # Where the ball should go: metres to the right of the goal's middle, height
 
 var _foul := {}
 var _timer := 0.0
@@ -365,8 +367,8 @@ func _setup_penalty(side: String, chosen: Player = null) -> void:
 	for p in game.home_players + game.away_players:
 		if p == taker or p.role == "GK":
 			continue
-		if p.global_position.x * sign_x > 16.0:
-			_place(p, Vector3(sign_x * (16.3 - (row % 2) * 1.2), 0.02, -10.0 + row * 1.5))
+		if p.global_position.x * sign_x > 13.0:
+			_place(p, Vector3(sign_x * (13.2 - (row % 2) * 1.3), 0.02, -12.0 + row * 1.6))
 			row += 1
 	_place_taker(taker, spot, Vector3(sign_x, 0.0, 0.0))
 	var keeper := game.keeper_of(_other(side))
@@ -374,7 +376,89 @@ func _setup_penalty(side: String, chosen: Player = null) -> void:
 		_place(keeper, Vector3(sign_x * 29.55, 0.02, 0.0))
 		keeper.facing_direction = Vector3(-sign_x, 0.0, 0.0)
 		keeper.rotation.y = atan2(sign_x, 0.0)
+	penalty_aim = Vector2(0.0, 1.0)
 	_begin_waiting(side, 1.8, "ELFMETER!")
+	if awaiting_kick:
+		game.set_piece_timer = 15.0
+		game.goal_banner.text = penalty_help("ELFMETER!")
+
+
+func penalty_help(title: String) -> String:
+	var second := game.set_piece_team == "Away"
+	if second and game.couch != 1:
+		return title + "\nEcke wählen, Schuss halten und im grünen Bereich loslassen"
+	return title + "\n" + game.keys.fill("Zielen: {move} · {shoot} halten, im grünen Bereich loslassen", game.second_pad >= 0 if second else game.controller_prompt, 1 if second else 0)
+
+
+# right: +1 is to the right on the screen, seen from behind the taker
+func move_penalty_aim(steer: Vector2, delta: float) -> void:
+	penalty_aim.x = clampf(penalty_aim.x + steer.x * 4.2 * delta, -3.6, 3.6)
+	penalty_aim.y = clampf(penalty_aim.y - steer.y * 2.4 * delta, 0.15, 2.35)
+
+
+# How far the ball may stray from the target, and how much it climbs, for this power (0 to 1)
+static func penalty_error(taker: Player, power: float) -> Vector2:
+	var error := lerpf(0.34, 0.14, clampf((taker.attr_shot_power - 50.0) / 45.0, 0.0, 1.0))
+	if taker.talent == "knipser":
+		error *= 0.6
+	var over := maxf(0.0, power - PENALTY_BEST.y) / (1.0 - PENALTY_BEST.y)
+	return Vector2(error * (1.0 + over * 3.2), over * 3.4)
+
+
+# Weak shots are easy to save, too hard ones miss. Between the two lies PENALTY_BEST.
+func _take_penalty(kind: String, power: float) -> void:
+	var taker := game.set_piece_taker
+	var side := taker.team_side
+	var ball := game.ball
+	var keeper := game.keeper_of(_other(side))
+	power = maxf(power, 0.08)
+	var firm := clampf(power / PENALTY_BEST.x, 0.0, 1.0)
+	if keeper != null:
+		keeper.penalty_instinct = 1.5
+		# Most keepers pick a corner before the kick; a weak shot they can wait for.
+		var fooled := (0.28 if keeper.talent == "elferkiller" else 0.55) - 0.1 * keeper.ai_edge()
+		fooled += {"curl": 0.18, "chip": 0.15}.get(kind, 0.0)
+		keeper.penalty_fooled = randf() < fooled * lerpf(0.25, 1.0, firm)
+	awaiting_kick = false
+	game.hide_banner()
+	game.goal_reset_cooldown = 0.0
+	ball.restart_touch_lock = 0.0
+	ball.take_control(taker)
+	game.audio.play_whistle()
+	game._transition_to_state(GameManager.MatchState.PLAYING)
+	game.note_play(taker, false)
+	var sign_x := game.attack_sign(side)
+	var error := penalty_error(taker, power)
+	var speed := lerpf(9.5, 20.0, firm) + maxf(0.0, power - PENALTY_BEST.x) * 12.0
+	if kind == "chip":
+		speed = lerpf(8.5, 11.5, power)
+	elif kind == "curl":
+		speed *= 0.94
+		error.x *= 1.25
+	var height := lerpf(0.35, 1.0, firm) * penalty_aim.y + error.y * randf_range(0.35, 1.0) + randfn(0.0, error.x * 0.6)
+	var target := Vector3(sign_x * 30.0, 0.0, sign_x * penalty_aim.x + randfn(0.0, error.x))
+	var way := target - ball.global_position
+	way.y = 0.0
+	ball.chip_to(target, way.length() / speed, maxf(0.14, height))
+	ball.high_ball = false
+	ball.pickup_lock = maxf(ball.pickup_lock, 0.2)
+	ball.last_touch_team = side
+	ball.last_touch_player = taker
+	taker.dribble_touch_cooldown = 0.4
+	taker.ai_decision_cooldown = 0.8
+	game.register_shot(taker)
+	_look_at(taker, target)
+	if taker.visual != null:
+		taker.visual.trigger_shoot_anim()
+
+
+# The computer aims at a corner; better players dare more and meet the right power more often.
+func _computer_penalty() -> void:
+	var taker := game.set_piece_taker
+	var skill := clampf((taker.attr_shot_power - 50.0) / 45.0, 0.0, 1.0) + 0.3 * taker.ai_edge()
+	penalty_aim = Vector2(randf_range(1.4, 2.9 + 0.3 * skill) * (1.0 if randf() < 0.5 else -1.0), randf_range(0.2, 1.9))
+	var middle := (PENALTY_BEST.x + PENALTY_BEST.y) * 0.5
+	_take_penalty("curl" if randf() < 0.15 else "shoot", clampf(randfn(middle, lerpf(0.17, 0.08, skill)), 0.2, 1.0))
 
 
 func _begin_waiting(side: String, ai_seconds: float, title: String) -> void:
@@ -538,12 +622,13 @@ func tick_kick(delta: float) -> void:
 		if game.match_state == GameManager.MatchState.CORNER:
 			take_kick("pass" if not awaiting_kick and game.corner_variant == 0 else "shoot")
 			return
+		if game.match_state == GameManager.MatchState.PENALTY:
+			take_kick("shoot", 0.5)
+			return
 		take_kick("shoot" if awaiting_kick or _ai_wants_to_shoot() else "pass")
 
 
 func _ai_wants_to_shoot() -> bool:
-	if game.match_state == GameManager.MatchState.PENALTY:
-		return true
 	var goal := Vector3(game.attack_sign(game.set_piece_team) * 30.0, 0.0, 0.0)
 	return game.ball.global_position.distance_to(goal) < 20.0 and absf(game.ball.global_position.z) < 12.0 and randf() < 0.7
 
@@ -558,13 +643,13 @@ func take_kick(kind: String, charge: float = 0.0) -> void:
 	if game.match_state == GameManager.MatchState.THROW_IN:
 		_take_throw_in(kind, charge)
 		return
+	if game.match_state == GameManager.MatchState.PENALTY:
+		if awaiting_kick:
+			_take_penalty(kind, charge)
+		else:
+			_computer_penalty()
+		return
 	var taker := game.set_piece_taker
-	var penalty := game.match_state == GameManager.MatchState.PENALTY
-	var keeper := game.keeper_of(_other(taker.team_side))
-	if penalty and keeper != null:
-		keeper.penalty_instinct = 1.5
-		# Most keepers pick a corner before the kick.
-		keeper.penalty_fooled = randf() < (0.25 if keeper.talent == "elferkiller" else 0.54) - 0.1 * keeper.ai_edge()
 	var human := awaiting_kick
 	awaiting_kick = false
 	game.hide_banner()
@@ -576,16 +661,12 @@ func take_kick(kind: String, charge: float = 0.0) -> void:
 	if kind == "curl" or kind == "chip":
 		if kind == "curl":
 			taker.perform_curl()
-		elif penalty:
-			taker.perform_chip_shot(0.0)
 		else:
 			taker.perform_human_chip(charge)
 	elif kind == "shoot":
 		var goal := Vector3(game.attack_sign(taker.team_side) * 29.2, 0.0, 0.0)
 		if human:
-			taker.perform_shoot(Vector3.ZERO, 0.9 if penalty else 2.4)
-		elif penalty:
-			taker.ai_shoot(goal, 1.2)
+			taker.perform_shoot(Vector3.ZERO, 2.4)
 		else:
 			var aim := Vector3(goal.x, 0.0, randf_range(1.2, 3.1) * (1.0 if randf() < 0.5 else -1.0))
 			if randf() < 0.5:
