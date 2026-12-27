@@ -10,6 +10,7 @@ class_name Ball
 var spawn_position: Vector3 = Vector3(0.0, 0.45, 0.0)
 var last_touch_team: String = "Home"
 var last_touch_player: Node3D = null
+var restart_touch_lock: float = 0.0
 
 
 func _ready() -> void:
@@ -70,7 +71,8 @@ func _ready() -> void:
 			mesh_inst.add_child(p_mesh)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	restart_touch_lock = maxf(0.0, restart_touch_lock - delta)
 	# Prevent unrealistic ball velocities or falling below ground
 	if linear_velocity.length() > max_ball_speed:
 		linear_velocity = linear_velocity.normalized() * max_ball_speed
@@ -91,6 +93,7 @@ func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
 
 
 func reset_ball(new_position: Vector3 = spawn_position) -> void:
+	restart_touch_lock = 0.0
 	sleeping = false
 	PhysicsServer3D.body_set_state(
 		get_rid(),

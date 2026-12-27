@@ -372,3 +372,28 @@ func update_animation(delta: float, horizontal_speed: float) -> void:
 		right_arm_pivot.rotation.x = move_toward(right_arm_pivot.rotation.x, -breathe, delta * 6.0)
 		torso_pivot.position.y = move_toward(torso_pivot.position.y, 0.88, delta * 5.0)
 		torso_pivot.rotation.x = move_toward(torso_pivot.rotation.x, 0.0, delta * 6.0)
+
+
+# Lightweight fallback celebration; imported rigs can replace the visual
+# implementation without changing the match state machine.
+func celebrate_pose(time: float, intensity: float = 1.0) -> void:
+	var raise_amount := clampf(time * 4.0, 0.0, 1.0) * intensity
+	var wave := sin(time * 8.0) * 0.14
+	left_arm_pivot.rotation = Vector3(-0.2, 0.0, -(2.35 + wave) * raise_amount)
+	right_arm_pivot.rotation = Vector3(-0.2, 0.0, (2.35 - wave) * raise_amount)
+	torso_pivot.rotation = Vector3(-0.05, 0.0, sin(time * 6.0) * 0.035)
+	torso_pivot.position.y = 0.88 + absf(sin(time * 7.0)) * 0.075 * raise_amount
+	left_leg_pivot.rotation.x = 0.0
+	right_leg_pivot.rotation.x = 0.0
+	left_knee_pivot.rotation.x = 0.0
+	right_knee_pivot.rotation.x = 0.0
+
+
+func reset_presentation_pose() -> void:
+	current_state = AnimState.IDLE
+	for pivot in [torso_pivot, head_pivot, left_arm_pivot, right_arm_pivot,
+			left_leg_pivot, right_leg_pivot, left_knee_pivot, right_knee_pivot]:
+		if pivot != null:
+			pivot.rotation = Vector3.ZERO
+	if torso_pivot != null:
+		torso_pivot.position.y = 0.88

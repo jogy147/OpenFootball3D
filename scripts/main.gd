@@ -14,7 +14,9 @@ enum MatchState {
 	GOAL_KICK = 3,
 	KICK_OFF = 4,
 	HALF_TIME = 5,
-	FULL_TIME = 6
+	FULL_TIME = 6,
+	GOAL_CELEBRATION = 7,
+	GOAL_REPLAY = 8
 }
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
@@ -30,14 +32,29 @@ var set_piece_taker: Player = null
 var set_piece_receiver: Player = null
 var set_piece_spot: Vector3 = Vector3.ZERO
 var is_friendly_match: bool = false
+var corner_count: int = 0
+var corner_variant: int = 0
 
-# Match Clock & Rules State (90 simulated minutes; 1 real sec = 1.5 match mins -> 60s full match)
-@export var match_speed_minutes_per_sec: float = 1.5
+# Match Clock & Rules State (six minutes of live play per full match)
+@export var match_speed_minutes_per_sec: float = 0.25
 var match_minute: float = 0.0
 var current_half: int = 1
 var is_match_finished: bool = false
 var last_event_message: String = "Anstoß!"
 var goal_reset_cooldown: float = 0.0
+var goal_presentation := GoalPresentation.new()
+var goal_presentation_enabled := true
+var goal_elapsed := 0.0
+var goal_team := "Home"
+var goal_focus: Player = null
+var goal_banner: Label
+var goal_panel: ColorRect
+var player_processing: Array[bool] = []
+var ball_processing := true
+var camera_processing := true
+var camera_original_fov := 75.0
+var camera_original_transform := Transform3D.IDENTITY
+var ball_original_freeze := false
 
 # Teams & 22 Players
 var career: CareerManager = CareerManager.new()
@@ -57,11 +74,20 @@ var last_switch_msec: int = 0
 @onready var score_label: Label = $HUD/ScoreLabel
 var info_label: Label = null
 var career_menu: CareerMenuUI = null
+var controller := preload("res://scripts/controller_input.gd").new()
+var controller_prompt := false
+var controller_menu_dir := Vector2i.ZERO
+var controller_repeat := 0.0
+const KEYBOARD_HINT := "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [ESC] Menü"
+const CONTROLLER_HINT := "[LS/Steuerkreuz] Laufen | [RB/RT] Sprint | [A] Pass | [B] Schuss | [X] Zweikampf | [Y] Sprung | [LB] Ballnächster | [Back] Wechsel | [Start] Menü"
+
 
 
 func _ready() -> void:
 	_setup_hud_extensions()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_setup_teams_and_players()
+	goal_presentation.configure(home_players + away_players, ball)
 
 	if camera != null:
 		camera.target = active_player
@@ -251,8 +277,27 @@ func _setup_hud_extensions() -> void:
 		info_label.offset_right = 1250.0
 		info_label.offset_bottom = 76.0
 		info_label.modulate = Color(0.82, 0.92, 1.0)
-		info_label.text = "[WASD] Laufen | [Shift] Sprint | [J/Space] Pass | [K/Enter] Schuss | [L] Zweikampf | [C] Sprung | [Q] Nächster Spieler | [Tab] Ballnächster | [ESC] Haupt-& Karrieremenü"
+		info_label.text = KEYBOARD_HINT
+		info_label.add_theme_font_size_override("font_size", 15)
 		hud.add_child(info_label)
+
+	# A compact TV-style banner, independent of the scoreboard.
+	goal_panel = ColorRect.new()
+	goal_panel.name = "GoalPresentationPanel"
+	goal_panel.position = Vector2(365, 94)
+	goal_panel.size = Vector2(550, 76)
+	goal_panel.color = Color(0.035, 0.10, 0.16, 0.94)
+	goal_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(goal_panel)
+	goal_banner = Label.new()
+	goal_banner.position = Vector2(8, 5)
+	goal_banner.size = Vector2(534, 66)
+	goal_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goal_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	goal_banner.add_theme_font_size_override("font_size", 22)
+	goal_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	goal_panel.add_child(goal_banner)
+	goal_panel.hide()
 
 	career_menu = hud.get_node_or_null("CareerMenuUI") as CareerMenuUI
 	if career_menu == null:
@@ -265,12 +310,20 @@ func _setup_hud_extensions() -> void:
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
 		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
 		career_menu.graphics_settings_changed.connect(_on_graphics_settings_changed)
+		career_menu.goal_replay_changed.connect(func(enabled: bool) -> void: goal_presentation_enabled = enabled)
+		career_menu.match_duration_changed.connect(func(minutes: int) -> void:
+			match_speed_minutes_per_sec = 90.0 / (float(minutes) * 60.0)
+		)
 		career_menu.visibility_changed.connect(_on_career_menu_visibility_changed)
 	_on_career_menu_visibility_changed()
 
 
 func _on_career_menu_visibility_changed() -> void:
 	var menu_open := career_menu != null and career_menu.visible
+	controller_menu_dir = Vector2i.ZERO
+	controller_repeat = 0.0
+	if menu_open and controller_prompt:
+		career_menu.controller_focus_first.call_deferred()
 	var hud := get_node_or_null("HUD")
 	if hud != null:
 		var top_bg := hud.get_node_or_null("TopScoreboardBG") as CanvasItem
@@ -382,11 +435,17 @@ func get_match_state_name(st: MatchState = match_state) -> String:
 			return "HALF_TIME"
 		MatchState.FULL_TIME:
 			return "FULL_TIME"
+		MatchState.GOAL_CELEBRATION:
+			return "TORJUBEL"
+		MatchState.GOAL_REPLAY:
+			return "WIEDERHOLUNG"
 	return "UNKNOWN"
 
 
 func _transition_to_state(new_state: MatchState, reason_msg: String = "") -> void:
 	match_state = new_state
+	if new_state != MatchState.PLAYING and new_state != MatchState.GOAL_CELEBRATION and new_state != MatchState.GOAL_REPLAY:
+		goal_presentation.clear_history()
 	if not reason_msg.is_empty():
 		last_event_message = reason_msg
 		match_event_triggered.emit(last_event_message)
@@ -474,9 +533,110 @@ func switch_to_next_suitable_home_player() -> Player:
 	return chosen
 
 
+func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
+	if not connected and controller.device == device_id:
+		controller.reset(true)
+		_set_controller_prompt(false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		controller.reset()
+		controller_menu_dir = Vector2i.ZERO
+
+func _set_controller_prompt(enabled: bool) -> void:
+	if controller_prompt == enabled:
+		return
+	controller_prompt = enabled
+	if info_label != null:
+		info_label.text = CONTROLLER_HINT if enabled else KEYBOARD_HINT
+	if career_menu != null:
+		career_menu.set_controller_hint(enabled)
+	if _is_goal_presentation() and is_instance_valid(goal_banner):
+		goal_banner.text = goal_banner.text.get_slice("\n", 0) + "\n" + _skip_hint()
+
+func _skip_hint() -> String:
+	return "[A / B / Start] Überspringen" if controller_prompt else "[Leertaste / Enter] Überspringen"
+
+func controller_movement() -> Vector2:
+	return controller.movement() if match_state == MatchState.PLAYING and not career_menu.visible else Vector2.ZERO
+
+func controller_sprinting() -> bool:
+	return controller.sprinting() and match_state == MatchState.PLAYING and not career_menu.visible
+
+func _process(delta: float) -> void:
+	if career_menu == null or not career_menu.visible:
+		return
+	var direction: Vector2i = controller.menu_direction()
+	if direction == Vector2i.ZERO:
+		controller_menu_dir = direction
+		return
+	if direction != controller_menu_dir:
+		controller_menu_dir = direction
+		controller_repeat = 0.38
+		career_menu.controller_move(direction)
+	else:
+		controller_repeat -= delta
+		if controller_repeat <= 0.0:
+			controller_repeat = 0.15
+			career_menu.controller_move(direction)
+
+func _handle_controller(event: InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+	if not controller.accepts(event):
+		return
+	var pressed: bool = controller.update(event)
+	if career_menu.visible:
+		var direction: Vector2i = controller.menu_direction()
+		if direction != controller_menu_dir:
+			controller_menu_dir = direction
+			controller_repeat = 0.38
+			if direction != Vector2i.ZERO:
+				career_menu.controller_move(direction)
+	if pressed or controller.movement() != Vector2.ZERO or controller.sprinting():
+		_set_controller_prompt(true)
+	if not pressed or not event is InputEventJoypadButton:
+		return
+	var button: int = event.button_index
+	if _is_goal_presentation():
+		if button in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START]:
+			_finish_goal_presentation()
+		return
+	if button == JOY_BUTTON_START:
+		career_menu.visible = not career_menu.visible
+		return
+	if career_menu.visible:
+		match button:
+			JOY_BUTTON_A: career_menu.controller_accept()
+			JOY_BUTTON_B:
+				if career_menu.current_tab != CareerMenuUI.ScreenTab.MAIN_MENU:
+					career_menu.show_tab(CareerMenuUI.ScreenTab.MAIN_MENU)
+					career_menu.controller_focus_first()
+				else:
+					career_menu.visible = false
+		return
+	if active_player == null or match_state != MatchState.PLAYING:
+		return
+	match button:
+		JOY_BUTTON_A: active_player.perform_pass()
+		JOY_BUTTON_B: active_player.perform_shoot()
+		JOY_BUTTON_X: active_player.perform_tackle()
+		JOY_BUTTON_Y: active_player.perform_jump()
+		JOY_BUTTON_LEFT_SHOULDER: switch_to_closest_home_player(true)
+		JOY_BUTTON_BACK: switch_to_next_suitable_home_player()
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_handle_controller(event)
+		return
+	if event is InputEventKey and event.pressed:
+		_set_controller_prompt(false)
 	# Handle Q / Tab / ESC at root _input level so GUI focus on HUD never swallows Tab or Q!
 	if event is InputEventKey and event.pressed and not event.echo:
+		if _is_goal_presentation():
+			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+				_finish_goal_presentation()
+			get_viewport().set_input_as_handled()
+			return
 		var now_ms := Time.get_ticks_msec()
 		if event.keycode == KEY_TAB:
 			if career_menu == null or not career_menu.visible:
@@ -494,6 +654,25 @@ func _input(event: InputEvent) -> void:
 			if career_menu != null:
 				career_menu.visible = not career_menu.visible
 				get_viewport().set_input_as_handled()
+		else:
+			_handle_match_action(event)
+
+
+func _handle_match_action(event: InputEventKey) -> void:
+	if active_player == null or match_state != MatchState.PLAYING or (career_menu != null and career_menu.visible):
+		return
+	match event.keycode:
+		KEY_E, KEY_J, KEY_SPACE:
+			active_player.perform_pass()
+		KEY_R, KEY_K, KEY_ENTER, KEY_KP_ENTER:
+			active_player.perform_shoot()
+		KEY_F, KEY_L:
+			active_player.perform_tackle()
+		KEY_C:
+			active_player.perform_jump()
+		_:
+			return
+	get_viewport().set_input_as_handled()
 
 
 func find_best_pass_target(passer: Player) -> Player:
@@ -548,13 +727,17 @@ func _physics_process(delta: float) -> void:
 		goal_reset_cooldown -= delta
 
 	if career_menu != null and career_menu.visible:
+		goal_presentation.clear_history()
 		return
 
 	match match_state:
 		MatchState.PLAYING:
+			goal_presentation.record(delta)
 			_process_playing_state(delta)
 		MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.KICK_OFF, MatchState.HALF_TIME:
 			_process_set_piece_state(delta)
+		MatchState.GOAL_CELEBRATION, MatchState.GOAL_REPLAY:
+			_process_goal_presentation(delta)
 		MatchState.FULL_TIME:
 			pass
 
@@ -681,6 +864,9 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 	set_piece_taker = null
 	set_piece_receiver = null
 
+	if new_state == MatchState.CORNER:
+		corner_variant = corner_count % 3
+		corner_count += 1
 	if new_state == MatchState.GOAL_KICK:
 		set_piece_taker = team_list[0] # Goalkeeper takes goal kick
 	else:
@@ -728,8 +914,17 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 			set_piece_taker.facing_direction = inward_dir
 			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
 		if set_piece_receiver != null:
-			var att_x := (pitch.pitch_length * 0.5 - 9.0) * (1.0 if ball_spot.x > 0.0 else -1.0)
-			set_piece_receiver.global_position = Vector3(att_x, 0.02, clampf(ball_spot.z * 0.35, -6.0, 6.0))
+			var goal_sign := signf(ball_spot.x)
+			var side_sign := signf(ball_spot.z)
+			var half_l := pitch.pitch_length * 0.5
+			var half_w := pitch.pitch_width * 0.5
+			match corner_variant:
+				0: # Short corner: clearly inside BOTH boundaries.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 6.0), 0.02, side_sign * (half_w - 7.0))
+				1: # Near-post cross.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 10.0), 0.02, side_sign * 5.0)
+				2: # Deeper cutback / far-side cross.
+					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 15.0), 0.02, -side_sign * 3.0)
 	elif new_state == MatchState.GOAL_KICK:
 		var fwd_x := 1.0 if awarded_team == "Home" else -1.0
 		inward_dir = Vector3(fwd_x, 0.0, 0.0)
@@ -762,7 +957,7 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 		MatchState.THROW_IN:
 			msg = "Einwurf für %s bei %.0f m!" % [team_label, ball_spot.x]
 		MatchState.CORNER:
-			msg = "Eckball für %s!" % team_label
+			msg = "Eckball für %s – %s!" % [team_label, ["Kurz", "Kurzer Pfosten", "Rückraum"][corner_variant]]
 		MatchState.GOAL_KICK:
 			msg = "Abstoß für %s!" % team_label
 		MatchState.KICK_OFF:
@@ -792,8 +987,8 @@ func _execute_set_piece_restart() -> void:
 	var power := 5.6
 	var lift := 0.25
 	if match_state == MatchState.CORNER:
-		power = 7.8
-		lift = 1.4
+		power = [3.8, 6.0, 6.7][corner_variant]
+		lift = [0.12, 1.05, 1.2][corner_variant]
 	elif match_state == MatchState.GOAL_KICK:
 		power = 7.2
 		lift = 1.1
@@ -805,6 +1000,13 @@ func _execute_set_piece_restart() -> void:
 		clampf(ball.global_position.z, -pitch.pitch_width * 0.5 + 0.45, pitch.pitch_width * 0.5 - 0.45)
 	)
 	ball.reset_ball(safe_spot)
+	# Recompute the direction from the actual restart point and ensure a corner
+	# travels into the field, even if a receiver was displaced by separation.
+	if match_state == MatchState.CORNER:
+		target_pos.x = clampf(target_pos.x, -pitch.pitch_length * 0.5 + 4.0, pitch.pitch_length * 0.5 - 4.0)
+		target_pos.z = clampf(target_pos.z, -pitch.pitch_width * 0.5 + 4.0, pitch.pitch_width * 0.5 - 4.0)
+		dir = Vector3(target_pos.x - safe_spot.x, 0.0, target_pos.z - safe_spot.z).normalized()
+	ball.restart_touch_lock = 0.25
 	ball.last_touch_team = set_piece_team
 	ball.last_touch_player = set_piece_taker
 	ball.kick(dir, power, lift)
@@ -820,28 +1022,153 @@ func _execute_set_piece_restart() -> void:
 			clampf(set_piece_taker.global_position.z, -pitch.pitch_width * 0.5 + 0.5, pitch.pitch_width * 0.5 - 0.5)
 		)
 
-	goal_reset_cooldown = 0.45
+	goal_reset_cooldown = 0.0
 	_transition_to_state(MatchState.PLAYING)
 
 
+func _is_goal_presentation() -> bool:
+	return match_state == MatchState.GOAL_CELEBRATION or match_state == MatchState.GOAL_REPLAY
+
+
 func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
-	if goal_reset_cooldown > 0.0 or match_state == MatchState.FULL_TIME:
+	# State gate also rejects duplicate detector callbacks and any events
+	# during celebration or render-only replay.
+	if goal_reset_cooldown > 0.0 or match_state != MatchState.PLAYING or (career_menu != null and career_menu.visible):
 		return
-	goal_reset_cooldown = 0.55
-	var concede_team := "Away" if scoring_team == "Home" else "Home"
+	if scoring_team != "Home" and scoring_team != "Away":
+		return
+	goal_team = scoring_team
+	goal_elapsed = 0.0
+	goal_presentation.record(0.0, true)
+	var last_actor := ball.last_touch_player as Player
+	var credited := is_instance_valid(last_actor) and last_actor.team_side == scoring_team
+	var team := home_players if scoring_team == "Home" else away_players
+	goal_focus = last_actor if credited else _closest_to_point(team, ball.global_position)
+	var team_name := home_team_data.short_name if scoring_team == "Home" else away_team_data.short_name
 	if scoring_team == "Home":
 		score_home += 1
-		last_event_message = "TOR für %s! (%d')" % [home_team_data.short_name if home_team_data else "HOME", int(match_minute)]
 	else:
 		score_away += 1
-		last_event_message = "TOR für %s! (%d')" % [away_team_data.short_name if away_team_data else "AWAY", int(match_minute)]
+	var scorer := ""
+	if credited:
+		scorer = " · #%d" % last_actor.shirt_number
+		if last_actor.player_data != null:
+			scorer += " " + last_actor.player_data.player_name
+	elif is_instance_valid(last_actor):
+		scorer = " · Eigentor"
+	last_event_message = "TOR für %s%s (%d')" % [team_name, scorer, int(match_minute)]
+	_transition_to_state(MatchState.GOAL_CELEBRATION, last_event_message)
+	_freeze_goal_world()
+	goal_panel.show()
+	goal_banner.text = last_event_message + "\n" + _skip_hint()
 
+
+func _closest_to_point(team: Array[Player], point: Vector3, exclude: Player = null) -> Player:
+	var result: Player = null
+	var distance := INF
+	for p in team:
+		if p == exclude or p.role == "GK":
+			continue
+		var d := p.global_position.distance_squared_to(point)
+		if d < distance:
+			distance = d
+			result = p
+	return result
+
+
+func _freeze_goal_world() -> void:
+	player_processing.clear()
+	for p in home_players + away_players:
+		player_processing.append(p.is_physics_processing())
+		p.set_physics_process(false)
+	ball_processing = ball.is_physics_processing()
+	ball_original_freeze = ball.freeze
+	ball.set_physics_process(false)
+	# Goal signals originate from physics-area callbacks.
+	ball.set_deferred("freeze", true)
+	camera_processing = camera.is_physics_processing()
+	camera_original_fov = camera.fov
+	camera_original_transform = camera.global_transform
+	camera.set_physics_process(false)
+
+
+func _process_goal_presentation(delta: float) -> void:
+	goal_elapsed += delta
+	if match_state == MatchState.GOAL_CELEBRATION:
+		if is_instance_valid(goal_focus):
+			var team := home_players if goal_team == "Home" else away_players
+			for p in team:
+				if p == goal_focus or p.global_position.distance_to(goal_focus.global_position) < 7.0:
+					p.visual.celebrate_pose(goal_elapsed, 1.0 if p == goal_focus else 0.78)
+			var focus := goal_focus.global_position + Vector3(0, 1.05, 0)
+			var desired := focus + Vector3(3.0 if goal_team == "Home" else -3.0, 2.4, 5.2)
+			camera.fov = lerpf(camera.fov, 52.0, clampf(delta * 4.0, 0.0, 1.0))
+			camera.global_position = camera.global_position.lerp(desired, clampf(delta * 5.0, 0.0, 1.0))
+			camera.look_at(focus)
+		if goal_elapsed >= 2.3:
+			if goal_presentation_enabled and goal_presentation.begin_replay(self):
+				_transition_to_state(MatchState.GOAL_REPLAY)
+				goal_banner.text = "TORWIEDERHOLUNG · ZEITLUPE\n" + _skip_hint()
+				_update_replay_camera()
+			else:
+				_finish_goal_presentation()
+	elif match_state == MatchState.GOAL_REPLAY:
+		var finished := goal_presentation.tick(delta)
+		_update_replay_camera()
+		if finished:
+			_finish_goal_presentation()
+
+
+func _update_replay_camera() -> void:
+	if not is_instance_valid(goal_presentation.ball_proxy):
+		return
+	var pos := goal_presentation.ball_proxy.global_position
+	var side := 1.0 if goal_team == "Home" else -1.0
+	var goal_x := side * pitch.pitch_length * 0.5
+	var remaining := goal_presentation.duration() - goal_presentation.replay_time
+	if remaining > 1.8:
+		camera.fov = 58.0
+		var focus := Vector3(clampf(pos.x, -22.0, 22.0), 0.6, pos.z * 0.45)
+		camera.global_position = focus + Vector3(0.0, 10.0, 15.0)
+		camera.look_at(focus)
+	else:
+		# Elevated goal-side angle for the decisive shot, clear of the net.
+		camera.fov = 58.0
+		camera.global_position = Vector3(goal_x + side * 4.0, 6.5, 9.0)
+		camera.look_at(Vector3(goal_x * 0.65 + pos.x * 0.35, 0.8, pos.z * 0.45))
+
+
+func _finish_goal_presentation() -> void:
+	if not _is_goal_presentation():
+		return
+	goal_presentation.finish()
+	goal_panel.hide()
+	for i in range(player_processing.size()):
+		var p := (home_players + away_players)[i]
+		p.visual.reset_presentation_pose()
+		p.set_physics_process(player_processing[i])
+	ball.set_deferred("freeze", ball_original_freeze)
+	ball.set_physics_process(ball_processing)
+	camera.fov = camera_original_fov
+	camera.global_transform = camera_original_transform
+	camera.set_physics_process(camera_processing)
+	var concede_team := "Away" if goal_team == "Home" else "Home"
 	reset_positions(concede_team)
-	_transition_to_state(MatchState.KICK_OFF, last_event_message)
+	# Never reuse a previous corner taker/receiver after scoring.
+	var team := home_players if concede_team == "Home" else away_players
+	set_piece_taker = _closest_to_point(team, Vector3.ZERO)
+	set_piece_receiver = _closest_to_point(team, Vector3.ZERO, set_piece_taker)
+	var side := 1.0 if concede_team == "Home" else -1.0
+	if set_piece_taker != null:
+		set_piece_taker.global_position = Vector3(-side * 0.9, 0.02, 0.0)
+	if set_piece_receiver != null:
+		set_piece_receiver.global_position = Vector3(-side * 5.5, 0.02, 2.0)
 	set_piece_team = concede_team
 	set_piece_spot = Vector3(0.0, 0.45, 0.0)
-	set_piece_timer = 0.20
-	# After 0.20s KICK_OFF state transitions automatically to PLAYING
+	set_piece_timer = 0.6
+	goal_reset_cooldown = 0.6
+	goal_focus = null
+	_transition_to_state(MatchState.KICK_OFF, last_event_message)
 
 
 func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
@@ -851,6 +1178,7 @@ func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
 	match_minute = 0.0
 	current_half = 1
 	is_match_finished = false
+	corner_count = 0
 	home_team_data = career.clubs[clampi(home_idx, 0, career.clubs.size() - 1)]
 	away_team_data = career.clubs[clampi(away_idx, 0, career.clubs.size() - 1)]
 	_apply_team_lineups_to_pitch()
@@ -865,6 +1193,7 @@ func _on_start_career_match() -> void:
 	match_minute = 0.0
 	current_half = 1
 	is_match_finished = false
+	corner_count = 0
 	home_team_data = career.get_user_club()
 	away_team_data = career.get_next_opponent_club()
 	_apply_team_lineups_to_pitch()
@@ -914,16 +1243,18 @@ func _update_hud() -> void:
 				int(active_player.current_stamina)
 			]
 		var state_tag := get_match_state_name(match_state)
-		score_label.text = "OpenFootball3D v1.1 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
+		score_label.text = "OpenFootball3D v1.4 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
 			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
 
 
 func reset_positions(kickoff_team: String = "Home") -> void:
+	goal_presentation.clear_history()
 	if ball != null:
 		ball.reset_ball(Vector3(0.0, 0.45, 0.0))
 		ball.last_touch_team = kickoff_team
+		ball.last_touch_player = null
 
 	for hp in home_players:
 		if hp != null:
