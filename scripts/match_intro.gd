@@ -15,9 +15,10 @@ var walkers: Array[Dictionary] = [] # {"player", "path", "length"}
 var arrival := 0.0
 var camera: Camera3D
 var waved := false
+var extra := 0.0        # The flight takes longer when the commentator has more to say
 
 
-func begin(home: Array[Player], away: Array[Player], p_camera: Camera3D) -> void:
+func begin(home: Array[Player], away: Array[Player], p_camera: Camera3D, speech: float = 0.0) -> void:
 	elapsed = 0.0
 	waved = false
 	arrival = 0.0
@@ -33,6 +34,8 @@ func begin(home: Array[Player], away: Array[Player], p_camera: Camera3D) -> void
 			var length: float = path[0].distance_to(path[1]) + path[1].distance_to(path[2])
 			walkers.append({"player": team[i], "path": path, "length": length})
 			arrival = maxf(arrival, WALK_START + length / WALK_SPEED)
+	extra = clampf(speech - duration(), 0.0, 25.0)
+	arrival += extra
 	_update_players(0.0)
 	_update_camera()
 
@@ -52,7 +55,7 @@ func _update_players(delta: float) -> void:
 	for walker in walkers:
 		var p: Player = walker.player
 		var path: Array = walker.path
-		var walked := clampf((elapsed - WALK_START) * WALK_SPEED, 0.0, walker.length)
+		var walked := clampf((elapsed - WALK_START - extra) * WALK_SPEED, 0.0, walker.length)
 		var first: float = path[0].distance_to(path[1])
 		var position: Vector3 = path[0].move_toward(path[1], walked) if walked < first else path[1].move_toward(path[2], walked - first)
 		var moving := walked > 0.0 and walked < float(walker.length)
@@ -76,13 +79,14 @@ func _update_players(delta: float) -> void:
 func _update_camera() -> void:
 	if camera == null:
 		return
+	var slow := (12.0 + extra) / 12.0
 	var shots := [ # time, position, point looked at, field of view
 		[0.0, Vector3(150, 105, 185), Vector3(0, 0, -20), 50.0],
-		[4.5, Vector3(95, 82, 112), Vector3(0, 0, -5), 50.0],
-		[8.5, Vector3(28, 62, 58), Vector3(0, 0, -6), 50.0],
-		[12.0, Vector3(0, 46, 16), Vector3(0, 0, -13), 46.0],
-		[maxf(arrival - 1.0, 13.0), Vector3(0, 30, 11), Vector3(0, 0, -12), 42.0],
-		[maxf(arrival - 1.0, 13.0) + HOLD_SECONDS + 1.0, Vector3(0, 15, 9), Vector3(0, 1.5, -12), 44.0]]
+		[4.5 * slow, Vector3(95, 82, 112), Vector3(0, 0, -5), 50.0],
+		[8.5 * slow, Vector3(28, 62, 58), Vector3(0, 0, -6), 50.0],
+		[12.0 * slow, Vector3(0, 46, 16), Vector3(0, 0, -13), 46.0],
+		[maxf(arrival - 1.0, 13.0 + extra), Vector3(0, 30, 11), Vector3(0, 0, -12), 42.0],
+		[maxf(arrival - 1.0, 13.0 + extra) + HOLD_SECONDS + 1.0, Vector3(0, 15, 9), Vector3(0, 1.5, -12), 44.0]]
 	var i := 0
 	while i < shots.size() - 2 and elapsed >= shots[i + 1][0]:
 		i += 1

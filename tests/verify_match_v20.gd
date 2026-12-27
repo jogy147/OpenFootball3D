@@ -37,6 +37,7 @@ func run() -> void:
 	await test_cup_final()
 	test_statistics()
 	test_commentary()
+	await test_greeting()
 	print("Results: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
@@ -95,6 +96,11 @@ func test_season() -> void:
 	check(c.clubs.filter(func(t: TeamData) -> bool: return t.team_id in before).all(func(t: TeamData) -> bool: return t.division_tier == 2), "The last two of the first league go down")
 	check(c.get_sorted_standings(1).size() == 8 and not c.is_season_over(), "The new season has eight clubs per league again")
 	c.start_new_career(0)
+	var grounds := {}
+	for round_matches in c.schedule:
+		for m in round_matches:
+			grounds["%d-%d" % [m.home, m.away]] = true
+	check(grounds.size() == 112, "Every pairing is played once at home and once away")
 	while c.current_matchday <= 3:
 		if c.is_next_match_cup():
 			c.record_user_match_and_simulate_rest(0, 2)
@@ -317,8 +323,45 @@ func test_statistics() -> void:
 
 func test_commentary() -> void:
 	var missing := []
-	for key: String in Commentary.LINES:
-		for i in range(1, Commentary.LINES[key].size()):
-			if not ResourceLoader.exists("res://assets/audio/kommentar/%s_%d.ogg" % [key, i]):
-				missing.append("%s_%d" % [key, i])
+	for source: Dictionary in [Commentary.LINES, IntroTexts.LINES]:
+		for key: String in source:
+			for i in range(1, source[key].size()):
+				if game.commentary._find("%s_%d" % [key, i]) == null:
+					missing.append("%s_%d" % [key, i])
+	for club in game.career.clubs:
+		for kind in ["heim_", "gast_", "name_", "story_"]:
+			check(IntroTexts.LINES.has(kind + club.team_id), "Text %s%s" % [kind, club.team_id])
 	check(missing.is_empty(), "Every line has a recording %s" % str(missing))
+
+
+func test_greeting() -> void:
+	game.career_menu.visible = false
+	game.pre_match_enabled = true
+	game.career_menu.preparation.weather_select.select(1)
+	var spoken: Array[String] = []
+	game.commentary.line_spoken.connect(func(key: String, _n: int) -> void: spoken.append(key))
+	game._on_start_friendly_match(3, 8)
+	var guard := 0
+	while game.match_state == GameManager.MatchState.PRE_MATCH and guard < 60 * 60:
+		guard += 1
+		await physics_frame
+	check(spoken.size() >= 4 and spoken[0] == "gruss_freundschaft" and spoken[1] == "heim_dortmund_gold" and spoken[2] == "gast_koeln_dom", "Greeting names both clubs during the flight: %s" % ", ".join(spoken))
+	check(spoken.size() >= 5 and spoken[4] in ["anpfiff", "regen", "schnee"], "The story is finished before kick-off (%.0f s)" % (guard / 60.0))
+	game._on_start_friendly_match(3, 8)
+	await wait(120)
+	game._skip_presentation()
+	await wait(3)
+	check(not game.commentary.is_presenting(), "Skipping the flight ends the greeting")
+	var c := game.career
+	c.start_new_career(0)
+	while c.current_matchday < 8 or c.is_next_match_cup():
+		if c.is_next_match_cup():
+			c.record_user_match_and_simulate_rest(0, 1)
+		else:
+			c.record_user_match_and_simulate_rest(2, 0)
+	game.is_friendly_match = false
+	game.knockout = false
+	game.venue_side = "Home" if c.is_user_home_in_next_match() else "Away"
+	var program := IntroTexts.program(game)
+	check(program[-1] == ("hinspiel_heim" if game.venue_side == "Home" else "hinspiel_gast"), "Return match recalls the true first result: %s" % program[-1])
+	game.is_friendly_match = true

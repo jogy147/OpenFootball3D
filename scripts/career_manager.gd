@@ -119,7 +119,7 @@ func _add_league(indices: Array[int]) -> void:
 		if schedule.size() <= round_idx:
 			schedule.append([])
 		# Home and away alternate, the second half of the season is mirrored.
-		var flip := (round_idx % 2 == 1) != (round_idx >= n - 1)
+		var flip := (round_idx % (n - 1) % 2 == 1) != (round_idx >= n - 1)
 		for i in range(n / 2):
 			var c1 := indices[i]
 			var c2 := indices[n - 1 - i]

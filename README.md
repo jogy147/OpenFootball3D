@@ -1,11 +1,11 @@
-# OpenFootball3D 2.0 – Linux & Windows
+# OpenFootball3D 2.1 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **2.0.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.1.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
 **[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
-Der Quellcode hier entspricht der Version 2.0. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
+Der Quellcode hier entspricht der Version 2.1. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
 
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
@@ -307,5 +307,11 @@ Test: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v17.
 - **Wetter:** Im Regen rutscht der Ball weiter, im Schnee bleibt er eher liegen.
 - **Schwierigkeit:** Leicht, Normal, Schwer.
 - **Statistik** in der Halbzeit und nach dem Spiel, mit Spieler des Spiels.
-- **Kommentator:** Stimme und Text, nur Text oder aus. Eigene Aufnahmen: MP3-Dateien mit gleichem Namen nach `assets/audio/kommentar` legen, zum Beispiel `tor_traum_1.mp3`, und das Projekt einmal im Godot-Editor öffnen. Stimme ab Werk: „Thorsten“ (Thorsten Müller, CC0).
+- **Kommentator:** Stimme und Text, nur Text oder aus. Eigene Aufnahmen: MP3-Dateien mit gleichem Namen nach `assets/audio/kommentar` legen, zum Beispiel `tor_traum_1.mp3`, und das Projekt einmal im Godot-Editor öffnen.
 - **Spielernamen** sind frei erfunden.
+
+## Version 2.1 – Begrüßung im Kameraflug und neue Stimme
+
+- **Begrüßung:** Der Kommentator beginnt schon beim Flug über das Stadion, passend zu Liga, Pokal, Finale oder Freundschaftsspiel. Er stellt beide Vereine vor und erzählt eine kleine (erfundene) Geschichte. Im Rückspiel nennt er den tatsächlichen Ausgang des Hinspiels. Mit Leertaste, Enter oder A/B/Start überspringbar.
+- **Neue Stimme:** 172 Sätze mit Gefühl, erzeugt mit ElevenLabs (KI-Stimme). Musik und Jubel werden leiser, solange er spricht.
+- **Behoben:** Manche Rückspiele fanden im selben Stadion wie das Hinspiel statt.

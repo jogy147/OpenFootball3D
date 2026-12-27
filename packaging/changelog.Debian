@@ -1,3 +1,11 @@
+openfootball3d (2.1.0-1) unstable; urgency=medium
+
+  * Commentator greets during the flight over the stadium and tells a story
+  * New expressive voice, 172 lines
+  * Return matches are played at the other ground
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 19:07:40 +0100
+
 openfootball3d (2.0.0-1) unstable; urgency=medium
 
   * National cup with extra time, penalty shootout and trophy ceremony

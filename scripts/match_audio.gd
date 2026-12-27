@@ -29,6 +29,7 @@ var _whistle := AudioStreamPlayer.new()
 var _fade: Tween
 var _whistle_tween: Tween
 var _heat := 0.0
+var _cheer_db := 0.0
 var _murmur_db := -60.0
 var _last_gasp := -10000
 
@@ -110,6 +111,11 @@ static func _measure(stream: AudioStream) -> float:
 
 
 func _process(delta: float) -> void:
+	# The music steps back while the commentator speaks.
+	if _music.playing and (_fade == null or not _fade.is_running()):
+		_music.volume_db = move_toward(_music.volume_db, gain_for(_music.stream, LEVEL.music) - (11.0 if speech else 0.0), delta * 22.0)
+	if _cheer.playing:
+		_cheer.volume_db = move_toward(_cheer.volume_db, _cheer_db - (4.5 if speech else 0.0), delta * 18.0)
 	if _murmur.stream == null:
 		return
 	# Fans react quickly and calm down slowly.
@@ -125,6 +131,9 @@ func _process(delta: float) -> void:
 		_murmur.play()
 	elif _murmur_db <= -59.0 and _murmur.playing:
 		_murmur.stop()
+
+
+var speech := false
 
 
 func play_anthem() -> void:
@@ -164,6 +173,7 @@ func play_cheer(level: int, home_scored: bool) -> void:
 	_cheer.stream = stream
 	# A small away section is quieter than the whole stadium.
 	_cheer.volume_db = gain_for(stream, LEVEL.cheer[level]) + fan_volume_db - (0.0 if home_scored else 7.0)
+	_cheer_db = _cheer.volume_db
 	_cheer.play()
 
 

@@ -1066,6 +1066,7 @@ func controller_sprinting() -> bool:
 
 # The crowd gets louder the closer the ball comes to a goal, loudest for the home side.
 func _update_atmosphere() -> void:
+	audio.speech = commentary.is_speaking()
 	audio.match_running = career_menu == null or not career_menu.visible
 	var heat := 0.0
 	if match_state == MatchState.PLAYING and ball != null:
@@ -2094,7 +2095,7 @@ func _begin_match(message: String) -> void:
 	if active_player != null:
 		active_player.visual.set_active_indicator(false)
 	ball.hide()
-	intro.begin(home_players, away_players, camera)
+	intro.begin(home_players, away_players, camera, commentary.present(IntroTexts.program(self), 1.2))
 	audio.play_anthem()
 	if is_instance_valid(pitch.crowd):
 		pitch.crowd.set_choreo(true)
@@ -2105,6 +2106,7 @@ func _begin_match(message: String) -> void:
 func _finish_pre_match() -> void:
 	if match_state != MatchState.PRE_MATCH:
 		return
+	commentary.silence()
 	audio.stop_anthem()
 	if is_instance_valid(pitch.crowd):
 		pitch.crowd.set_choreo(false)
@@ -2456,7 +2458,7 @@ func _update_hud() -> void:
 		var state_tag := get_match_state_name(match_state)
 		var owner := ball.controlled_by as Player if ball != null else null
 		var possession := "Freier Ball" if owner == null else ("%s #%d" % [h_name if owner.team_side == "Home" else a_name, owner.shirt_number])
-		score_label.text = "OF3D 2.0 | %s %d:%d %s | %02d:00 (%s) [%s] | Aktiv: %s | Ball: %s | %s" % [
+		score_label.text = "OF3D 2.1 | %s %d:%d %s | %02d:00 (%s) [%s] | Aktiv: %s | Ball: %s | %s" % [
 			h_name, score_home, score_away, a_name, int(match_minute), ["1.HZ", "2.HZ", "Verl.", "Verl."][clampi(current_half - 1, 0, 3)], state_tag, active_str, possession, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
