@@ -1,4 +1,12 @@
-# OpenFootball3D (Version 1.2 – Gameplay-Testzweig)
+# OpenFootball3D 1.6 – Linux & Windows
+
+<!-- current-release-16 -->
+Aktuelle Testversion: **1.6.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+
+**[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/tag/v1.6.0-deb1)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
+
+Der Quellcode hier entspricht der veröffentlichten Version 1.6. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
+
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
 
