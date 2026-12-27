@@ -81,8 +81,9 @@ static func jersey_texture(color: Color, number: int) -> Texture2D:
 	img.fill_rect(Rect2i(0,245,179,11),trim)
 	img.fill_rect(Rect2i(179,210,77,46),trim)
 	var num := str(clampi(number,1,99))
-	_draw_number(img,num,Vector2i(192,106),8,trim)
-	_draw_number(img,num,Vector2i(32,79),3,trim)
+	if number > 0: # 0 = referee
+		_draw_number(img,num,Vector2i(192,106),8,trim)
+		_draw_number(img,num,Vector2i(32,79),3,trim)
 	var tex := ImageTexture.create_from_image(img)
 	_kit_textures[key]=tex
 	return tex

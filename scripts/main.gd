@@ -17,7 +17,10 @@ enum MatchState {
 	FULL_TIME = 6,
 	GOAL_CELEBRATION = 7,
 	GOAL_REPLAY = 8,
-	PRE_MATCH = 9
+	PRE_MATCH = 9,
+	FOUL = 10,
+	FREE_KICK = 11,
+	PENALTY = 12
 }
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
@@ -73,6 +76,16 @@ var home_team_data: TeamData = null
 var away_team_data: TeamData = null
 var home_players: Array[Player] = []
 var away_players: Array[Player] = []
+# The arrays above hold who is on the pitch; the rosters keep all 11 player nodes per team.
+var home_roster: Array[Player] = []
+var away_roster: Array[Player] = []
+var events: MatchEvents
+var net: NetGame
+var away_active: Player = null         # Controlled by the guest of a network match
+var sides_swapped := false
+var half_time_break_enabled := true    # Walk to the dressing room and coach menu
+var banner_card: ColorRect
+var paused_ball := {}
 var active_player: Player = null
 var last_switch_msec: int = 0
 var pressing_players: Dictionary = {}
@@ -95,8 +108,8 @@ var controller := preload("res://scripts/controller_input.gd").new()
 var controller_prompt := false
 var controller_menu_dir := Vector2i.ZERO
 var controller_repeat := 0.0
-const KEYBOARD_HINT := "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [ESC] Menü"
-const CONTROLLER_HINT := "[LS/Steuerkreuz] Laufen | [RB/RT] Sprint | [A] Pass | [B] Schuss | [X] Zweikampf | [Y] Sprung | [LB] Ballnächster | [Back] Wechsel | [Start] Menü"
+const KEYBOARD_HINT := "[WASD] Laufen | [Shift] Sprint | [E/Space] Pass | [R/Enter] Schuss | [F] Zweikampf | [C] Sprung | [Q] Wechsel | [Tab] Ballnächster | [T] Trainer | [ESC] Menü"
+const CONTROLLER_HINT := "[LS/Steuerkreuz] Laufen | [RB/RT] Sprint | [A] Pass | [B] Schuss | [X] Zweikampf | [Y] Sprung | [LB] Ballnächster | [Back] Wechsel | [R3] Trainer | [Start] Menü"
 
 
 
@@ -115,9 +128,20 @@ func _ready() -> void:
 	audio = MatchAudio.new()
 	audio.name = "MatchAudio"
 	add_child(audio)
+	events = MatchEvents.new()
+	events.name = "MatchEvents"
+	add_child(events)
+	events.setup(self)
+	net = NetGame.new()
+	net.name = "Net"
+	add_child(net)
+	net.setup(self)
 	_setup_hud_extensions()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_setup_teams_and_players()
+	home_roster = home_players.duplicate()
+	away_roster = away_players.duplicate()
+	events.begin_match()
 	goal_presentation.configure(home_players + away_players, ball)
 
 	if camera != null:
@@ -332,6 +356,12 @@ func _setup_hud_extensions() -> void:
 	goal_banner.add_theme_font_size_override("font_size", 22)
 	goal_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	goal_panel.add_child(goal_banner)
+	banner_card = ColorRect.new()
+	banner_card.position = Vector2(14, 14)
+	banner_card.size = Vector2(34, 48)
+	banner_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_card.hide()
+	goal_panel.add_child(banner_card)
 	goal_panel.hide()
 
 	career_menu = hud.get_node_or_null("CareerMenuUI") as CareerMenuUI
@@ -341,6 +371,9 @@ func _setup_hud_extensions() -> void:
 		career_menu.visible = true
 		hud.add_child(career_menu)
 		career_menu.setup(career)
+		career_menu.coach_game = self
+		career_menu.setup_network(net)
+		career_menu.network_match_requested.connect(_on_start_network_match)
 		career_menu.start_match_requested.connect(_on_start_career_match)
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
 		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
@@ -353,6 +386,7 @@ func _setup_hud_extensions() -> void:
 		career_menu.pre_match_changed.connect(func(enabled: bool) -> void: pre_match_enabled = enabled)
 		career_menu.music_changed.connect(func(enabled: bool) -> void: audio.set_music_enabled(enabled))
 		career_menu.effects_changed.connect(func(enabled: bool) -> void: audio.set_effects_enabled(enabled))
+		career_menu.fouls_changed.connect(func(enabled: bool) -> void: events.fouls_enabled = enabled)
 		career_menu.fan_volume_changed.connect(func(step: int) -> void: audio.set_fan_volume(step))
 		career_menu.visibility_changed.connect(_on_career_menu_visibility_changed)
 	_on_career_menu_visibility_changed()
@@ -362,6 +396,9 @@ func _on_career_menu_visibility_changed() -> void:
 	var menu_open := career_menu != null and career_menu.visible
 	controller_menu_dir = Vector2i.ZERO
 	controller_repeat = 0.0
+	_pause_ball(is_paused())
+	if net.guest_match():
+		net.send_pause(menu_open)
 	if menu_open and controller_prompt:
 		career_menu.controller_focus_first.call_deferred()
 	var hud := get_node_or_null("HUD")
@@ -373,6 +410,20 @@ func _on_career_menu_visibility_changed() -> void:
 		score_label.visible = not menu_open
 	if info_label != null:
 		info_label.visible = not menu_open
+
+
+# The ball is a physics body: without this it kept rolling while a menu was open.
+func _pause_ball(paused: bool) -> void:
+	if ball == null:
+		return
+	if paused and paused_ball.is_empty() and not ball.freeze:
+		paused_ball = {"linear": ball.linear_velocity, "angular": ball.angular_velocity}
+		ball.freeze = true
+	elif not paused and not paused_ball.is_empty():
+		ball.freeze = false
+		ball.linear_velocity = paused_ball.linear
+		ball.angular_velocity = paused_ball.angular
+		paused_ball = {}
 
 
 func _on_asset_quality_changed(lod: String, stadium_size: String) -> void:
@@ -483,7 +534,13 @@ func get_match_state_name(st: MatchState = match_state) -> String:
 		MatchState.KICK_OFF:
 			return "KICK_OFF"
 		MatchState.HALF_TIME:
-			return "HALF_TIME"
+			return "HALBZEIT"
+		MatchState.FOUL:
+			return "FOUL"
+		MatchState.FREE_KICK:
+			return "FREISTOSS"
+		MatchState.PENALTY:
+			return "ELFMETER"
 		MatchState.FULL_TIME:
 			return "FULL_TIME"
 		MatchState.GOAL_CELEBRATION:
@@ -610,6 +667,237 @@ func _set_controller_prompt(enabled: bool) -> void:
 func _skip_hint() -> String:
 	return "[A / B / Start] Überspringen" if controller_prompt else "[Leertaste / Enter] Überspringen"
 
+func is_paused() -> bool:
+	return (career_menu != null and career_menu.visible) or net.remote_pause
+
+
+# ------------------------------------------------------------------ network match
+
+func _on_start_network_match(home_idx: int, away_idx: int) -> void:
+	if not net.is_host() or net.guest_id == 0:
+		return
+	career_menu.visible = false
+	net.starting = true
+	_on_start_friendly_match(home_idx, away_idx)
+	net.starting = false
+	net.start_match()
+	set_away_human_player(away_players[9])
+	if match_state == MatchState.PRE_MATCH:
+		audio.sound_played.emit("anthem", 0, true) # Started before the guest was in the match
+
+
+func set_away_human_player(p: Player) -> void:
+	if p == null:
+		return
+	if away_active != null and away_active != p:
+		away_active.set_human_controlled(false)
+	away_active = p
+	p.set_human_controlled(true)
+
+
+func release_away_player() -> void:
+	if away_active != null:
+		away_active.set_human_controlled(false)
+	away_active = null
+
+
+func switch_away_player() -> void:
+	var best := _closest_to_point(away_players, ball.global_position, away_active)
+	set_away_human_player(best)
+
+
+# Inputs of the guest, executed on the host
+func guest_action(kind: String) -> void:
+	if kind == "skip":
+		if _is_presentation() and match_state != MatchState.FULL_TIME:
+			_skip_presentation()
+		return
+	if is_paused() or away_active == null:
+		return
+	if events.awaiting_kick and set_piece_team == "Away":
+		if kind == "shoot" or kind == "pass":
+			events.take_kick(kind)
+		return
+	if match_state != MatchState.PLAYING:
+		return
+	match kind:
+		"pass": away_active.perform_pass()
+		"shoot": away_active.perform_shoot()
+		"tackle": away_active.perform_tackle()
+		"jump": away_active.perform_jump()
+		"switch": switch_away_player()
+
+
+# Guest: this computer only displays the match.
+func begin_guest_match(home: TeamData, away: TeamData) -> void:
+	home_team_data = home
+	away_team_data = away
+	is_friendly_match = true
+	career_menu.visible = false
+	_apply_team_lineups_to_pitch()
+	for p in home_roster + away_roster:
+		p.set_physics_process(false)
+		p.visual.set_active_indicator(false)
+		p.is_human_controlled = false
+	ball.set_physics_process(false)
+	paused_ball = {}
+	ball.freeze = true
+	pitch.set_crowd_teams(home.primary_color, away.primary_color, home.short_name)
+	hide_banner()
+	active_player = away_roster[9]
+	camera.target = active_player
+
+
+func apply_guest_lineup(sides: Dictionary) -> void:
+	for side: String in ["Home", "Away"]:
+		var info: Dictionary = sides[side]
+		var roster := roster_of(side)
+		var on_pitch: Array[Player] = []
+		for i in range(mini(roster.size(), info.pitch.size())):
+			var entry: Array = info.pitch[i]
+			var p := roster[i]
+			var data := PlayerData.from_dict(entry[0])
+			if p.player_data == null or p.player_data.player_id != data.player_id or (p.role == "GK") != (entry[1] == 0):
+				events._dress(p, data, entry[1], p.home_position)
+			if entry[2]:
+				on_pitch.append(p)
+		if side == "Home":
+			home_players = on_pitch
+		else:
+			away_players = on_pitch
+		events.bench[side] = info.bench.map(func(d: Dictionary) -> PlayerData: return PlayerData.from_dict(d))
+		events.substitutions_left[side] = int(info.left)
+		events.formation[side] = str(info.formation)
+		events.tactic[side] = int(info.tactic)
+	if career_menu.visible and career_menu.current_tab == CareerMenuUI.ScreenTab.COACH:
+		career_menu._refresh_coach()
+
+
+func apply_guest_state(state: int, minute: float, goals_home: int, goals_away: int, half: int, swapped: bool, active: int, my_kick: bool) -> void:
+	var changed := state != match_state or goals_home != score_home or goals_away != score_away
+	match_state = clampi(state, 0, MatchState.size() - 1) as MatchState
+	match_minute = minute
+	score_home = goals_home
+	score_away = goals_away
+	current_half = half
+	if swapped != sides_swapped:
+		swap_sides()
+	events.awaiting_kick = my_kick
+	set_piece_team = "Away"
+	var mine: Player = away_roster[active] if active >= 0 and active < away_roster.size() else null
+	if mine != null and mine != active_player:
+		if active_player != null:
+			active_player.visual.set_active_indicator(false)
+		active_player = mine
+		camera.target = mine
+	if active_player != null:
+		active_player.visual.set_active_indicator(match_state in [MatchState.PLAYING, MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.FREE_KICK, MatchState.PENALTY])
+	hud_refresh -= get_physics_process_delta_time()
+	if changed or hud_refresh <= 0.0:
+		hud_refresh = 0.1
+		_update_hud()
+
+
+# Connection lost: back to a playable local state behind the menu
+func end_guest_match() -> void:
+	ball.set_physics_process(true)
+	ball.freeze = false
+	ball.show()
+	ball.controlled_by = null
+	camera.set_physics_process(true)
+	camera.fov = camera_original_fov
+	events.awaiting_kick = false
+	events.referee.show()
+	_apply_team_lineups_to_pitch()
+	reset_positions("Home")
+	set_active_human_player(home_players[9])
+	audio.stop_anthem(0.3)
+	hide_banner()
+	is_match_finished = true
+	match_state = MatchState.FULL_TIME
+	career_menu.show_tab(CareerMenuUI.ScreenTab.NETWORK)
+	career_menu.visible = true
+
+
+func local_direction() -> Vector2:
+	var dir := Vector2.ZERO
+	dir.x += 1.0 if Input.is_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.0
+	dir.x -= 1.0 if Input.is_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.0
+	dir.y += 1.0 if Input.is_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.0
+	dir.y -= 1.0 if Input.is_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.0
+	return dir if dir != Vector2.ZERO else controller.movement()
+
+
+func local_sprint() -> bool:
+	return Input.is_key_pressed(KEY_SHIFT) or controller.sprinting()
+
+
+# Keyboard and controller end up here.
+func _human_action(kind: String) -> void:
+	if net.guest_match():
+		net.send_action(kind)
+		return
+	if events.awaiting_kick:
+		if set_piece_team == "Home" and (kind == "shoot" or kind == "pass"):
+			events.take_kick(kind)
+		return
+	if active_player == null or match_state != MatchState.PLAYING:
+		return
+	match kind:
+		"pass": active_player.perform_pass()
+		"shoot": active_player.perform_shoot()
+		"tackle": active_player.perform_tackle()
+		"jump": active_player.perform_jump()
+
+
+func attack_sign(side: String) -> float:
+	return (1.0 if side == "Home" else -1.0) * (-1.0 if sides_swapped else 1.0)
+
+
+func team_of(side: String) -> TeamData:
+	return home_team_data if side == "Home" else away_team_data
+
+
+func players_of(side: String) -> Array[Player]:
+	return home_players if side == "Home" else away_players
+
+
+func roster_of(side: String) -> Array[Player]:
+	return home_roster if side == "Home" else away_roster
+
+
+# After a red card or a substitution
+func roster_changed() -> void:
+	pressing_players.clear()
+	press_refresh = 0.0
+	goal_presentation.configure(home_players + away_players, ball)
+	net.send_lineup()
+
+
+func show_banner(title: String, subtitle: String, card_color: Color) -> void:
+	goal_banner.text = title + "\n" + subtitle
+	banner_card.visible = card_color.a > 0.0
+	banner_card.color = card_color
+	goal_panel.show()
+
+
+func hide_banner() -> void:
+	banner_card.hide()
+	goal_panel.hide()
+
+
+func open_coach_menu(message: String = "", focus: Player = null) -> void:
+	if match_state == MatchState.FULL_TIME or match_state == MatchState.PRE_MATCH or _is_goal_presentation():
+		return
+	career_menu.open_coach(message, focus)
+
+
+func _toggle_menu() -> void:
+	career_menu.visible = not career_menu.visible
+	if career_menu.visible and career_menu.current_tab == CareerMenuUI.ScreenTab.COACH:
+		career_menu.show_tab(CareerMenuUI.ScreenTab.MAIN_MENU)
+
+
 func controller_movement() -> Vector2:
 	return controller.movement() if match_state == MatchState.PLAYING and not career_menu.visible else Vector2.ZERO
 
@@ -622,7 +910,7 @@ func _update_atmosphere() -> void:
 	var heat := 0.0
 	if match_state == MatchState.PLAYING and ball != null:
 		var x := ball.global_position.x
-		heat = clampf((absf(x) - 8.0) / 17.0, 0.0, 1.0) * (1.0 if x > 0.0 else 0.7)
+		heat = clampf((absf(x) - 8.0) / 17.0, 0.0, 1.0) * (1.0 if x * attack_sign("Home") > 0.0 else 0.7)
 		if ball.linear_velocity.length() > 15.0:
 			heat = 1.0
 	elif match_state == MatchState.GOAL_CELEBRATION:
@@ -672,25 +960,33 @@ func _handle_controller(event: InputEvent) -> void:
 			_skip_presentation()
 		return
 	if button == JOY_BUTTON_START:
-		career_menu.visible = not career_menu.visible
+		_toggle_menu()
+		return
+	if button == JOY_BUTTON_RIGHT_STICK and not career_menu.visible:
+		open_coach_menu()
 		return
 	if career_menu.visible:
 		match button:
 			JOY_BUTTON_A: career_menu.controller_accept()
 			JOY_BUTTON_B:
-				if career_menu.current_tab != CareerMenuUI.ScreenTab.MAIN_MENU:
+				if career_menu.current_tab == CareerMenuUI.ScreenTab.COACH:
+					career_menu.visible = false
+				elif career_menu.current_tab != CareerMenuUI.ScreenTab.MAIN_MENU:
 					career_menu.show_tab(CareerMenuUI.ScreenTab.MAIN_MENU)
 					career_menu.controller_focus_first()
 				else:
 					career_menu.visible = false
 		return
-	if active_player == null or match_state != MatchState.PLAYING:
+	if button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_BACK] and net.guest_match():
+		_human_action("switch")
+		return
+	if button in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_BACK] and match_state != MatchState.PLAYING:
 		return
 	match button:
-		JOY_BUTTON_A: active_player.perform_pass()
-		JOY_BUTTON_B: active_player.perform_shoot()
-		JOY_BUTTON_X: active_player.perform_tackle()
-		JOY_BUTTON_Y: active_player.perform_jump()
+		JOY_BUTTON_A: _human_action("pass")
+		JOY_BUTTON_B: _human_action("shoot")
+		JOY_BUTTON_X: _human_action("tackle")
+		JOY_BUTTON_Y: _human_action("jump")
 		JOY_BUTTON_LEFT_SHOULDER: switch_to_closest_home_player(true)
 		JOY_BUTTON_BACK: switch_to_next_suitable_home_player()
 
@@ -702,6 +998,12 @@ func _input(event: InputEvent) -> void:
 		_set_controller_prompt(false)
 	# Handle Q / Tab / ESC at root _input level so GUI focus on HUD never swallows Tab or Q!
 	if event is InputEventKey and event.pressed and not event.echo:
+		if get_viewport().gui_get_focus_owner() is LineEdit and career_menu.visible and event.keycode != KEY_ESCAPE:
+			return # Typing an address
+		if net.guest_match() and not career_menu.visible and event.keycode in [KEY_TAB, KEY_Q]:
+			_human_action("switch")
+			get_viewport().set_input_as_handled()
+			return
 		if _is_presentation():
 			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 				_skip_presentation()
@@ -722,26 +1024,24 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE or event.keycode == KEY_M:
 			if career_menu != null:
-				career_menu.visible = not career_menu.visible
+				_toggle_menu()
 				get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_T and career_menu != null and not career_menu.visible:
+			open_coach_menu()
+			get_viewport().set_input_as_handled()
 		else:
 			_handle_match_action(event)
 
 
 func _handle_match_action(event: InputEventKey) -> void:
-	if active_player == null or match_state != MatchState.PLAYING or (career_menu != null and career_menu.visible):
+	if career_menu != null and career_menu.visible:
 		return
 	match event.keycode:
-		KEY_E, KEY_J, KEY_SPACE:
-			active_player.perform_pass()
-		KEY_R, KEY_K, KEY_ENTER, KEY_KP_ENTER:
-			active_player.perform_shoot()
-		KEY_F, KEY_L:
-			active_player.perform_tackle()
-		KEY_C:
-			active_player.perform_jump()
-		_:
-			return
+		KEY_E, KEY_J, KEY_SPACE: _human_action("pass")
+		KEY_R, KEY_K, KEY_ENTER, KEY_KP_ENTER: _human_action("shoot")
+		KEY_F, KEY_L: _human_action("tackle")
+		KEY_C: _human_action("jump")
+		_: return
 	get_viewport().set_input_as_handled()
 
 
@@ -775,7 +1075,7 @@ func find_best_pass_target(passer: Player) -> Player:
 		var receiver_space := nearest_opponent_distance(mate)
 		if lane_clearance < 0.8 or receiver_space < 0.85:
 			continue
-		var advance := diff.x * (1.0 if passer.team_side == "Home" else -1.0)
+		var advance := diff.x * attack_sign(passer.team_side)
 		var score := align * 5.0 - absf(dist - 8.0) * 0.5 + minf(receiver_space, 5.0) * 1.6 + lane_clearance * 1.2 + clampf(advance, -8.0, 10.0) * 0.3
 		if score > best_score:
 			best_score = score
@@ -795,7 +1095,7 @@ func nearest_opponent_distance(p: Player) -> float:
 func dribble_escape(p: Player) -> Vector3:
 	var nearest: Player = null
 	var best := 5.0
-	var attack_x := 1.0 if p.team_side == "Home" else -1.0
+	var attack_x := attack_sign(p.team_side)
 	for opponent in (away_players if p.team_side == "Home" else home_players):
 		var gap := opponent.global_position - p.global_position
 		gap.y = 0.0
@@ -972,21 +1272,36 @@ func _update_possession(delta: float) -> void:
 # PART 1.2 – MATCH STATE MACHINE (PLAYING, THROW_IN, CORNER, GOAL_KICK, KICK_OFF, HALF_TIME, FULL_TIME)
 # ==============================================================================
 func _physics_process(delta: float) -> void:
+	if net.guest_match():
+		net.guest_tick(delta)
+		return
+	if net.hosting_match():
+		net.host_tick(delta)
 	if goal_reset_cooldown > 0.0:
 		goal_reset_cooldown -= delta
 
-	if career_menu != null and career_menu.visible:
+	if is_paused():
 		goal_presentation.clear_history()
 		return
 
 	match match_state:
 		MatchState.PLAYING:
+			events.referee.follow(ball.global_position, delta)
 			_check_blocked_shot()
 			_update_possession(delta)
 			goal_presentation.record(delta)
 			_process_playing_state(delta)
-		MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.KICK_OFF, MatchState.HALF_TIME:
+		MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.KICK_OFF:
 			_process_set_piece_state(delta)
+		MatchState.HALF_TIME:
+			if half_time_break_enabled:
+				events.tick_half_time(delta)
+			else:
+				_process_set_piece_state(delta)
+		MatchState.FOUL:
+			events.tick_foul(delta)
+		MatchState.FREE_KICK, MatchState.PENALTY:
+			events.tick_kick(delta)
 		MatchState.GOAL_CELEBRATION, MatchState.GOAL_REPLAY:
 			_process_goal_presentation(delta)
 		MatchState.PRE_MATCH:
@@ -1020,6 +1335,8 @@ func _process_playing_state(delta: float) -> void:
 		]
 		if not is_friendly_match:
 			career.record_user_match_and_simulate_rest(score_home, score_away)
+			events.apply_career_consequences()
+			career.save_career()
 		audio.play_whistle(3)
 		_transition_to_state(MatchState.FULL_TIME, end_msg)
 		_show_full_time_panel()
@@ -1040,10 +1357,7 @@ func _process_set_piece_state(delta: float) -> void:
 		return
 
 	if match_state == MatchState.HALF_TIME:
-		# Transition from HALF_TIME pause to 2nd half KICK_OFF -> PLAYING
-		reset_positions("Away")
-		audio.play_whistle()
-		_transition_to_state(MatchState.PLAYING, "Anstoß 2. Halbzeit!")
+		start_second_half()
 		return
 
 	# Execute the Throw-In, Corner, Goal Kick, or Kick-Off pass into play
@@ -1052,12 +1366,44 @@ func _process_set_piece_state(delta: float) -> void:
 
 func _start_half_time_transition() -> void:
 	set_piece_timer = 0.65
-	reset_positions("Away")
-	for p in home_players + away_players:
-		p.current_stamina = minf(100.0, p.current_stamina + 25.0)
 	audio.play_whistle(2)
-	_transition_to_state(MatchState.HALF_TIME, "Halbzeit! Gleich geht es mit der 2. Halbzeit weiter")
+	_transition_to_state(MatchState.HALF_TIME, "Halbzeit!")
+	if half_time_break_enabled:
+		_freeze_goal_world()
+		ball.hide()
+		events.begin_half_time()
+		show_banner("HALBZEIT   %s %d : %d %s" % [home_team_data.short_name, score_home, score_away, away_team_data.short_name], _skip_hint(), Color.TRANSPARENT)
+	else:
+		events.ai_coach()
 	half_time_reached.emit()
+
+
+func start_second_half() -> void:
+	if half_time_break_enabled:
+		ball.show()
+		_unfreeze_world()
+	swap_sides()
+	for p in home_players + away_players:
+		# A short rest helps, but tired legs stay tired.
+		p.fatigue = maxf(0.0, p.fatigue - 6.0)
+		p.current_stamina = 100.0 - p.fatigue
+	reset_positions("Away")
+	audio.play_whistle()
+	_transition_to_state(MatchState.PLAYING, "Seitenwechsel! Anstoß 2. Halbzeit")
+
+
+func swap_sides() -> void:
+	sides_swapped = not sides_swapped
+	for p in home_roster + away_roster:
+		p.home_position = -p.home_position
+	_assign_goals()
+
+
+func _assign_goals() -> void:
+	for goal: GoalDetector in [goal_left, goal_right]:
+		var attacker := "Home" if signf(goal.global_position.x) == attack_sign("Home") else "Away"
+		goal.scoring_team = attacker
+		goal.defending_team = "Away" if attacker == "Home" else "Home"
 
 
 func _check_out_of_bounds_rules() -> void:
@@ -1089,28 +1435,20 @@ func _check_out_of_bounds_rules() -> void:
 	if absf(bx) > half_l + ball_r and (beside_goal or over_bar or behind_goal):
 		var last_team := ball.last_touch_team if not ball.last_touch_team.is_empty() else "Home"
 		var z_sign := 1.0 if bz >= 0.0 else -1.0
-		if bx > half_l:
-			# Right goal line (defended by Away)
-			if last_team == "Away":
-				var corner_spot := Vector3(half_l - 0.35, 0.35, z_sign * (half_w - 0.35))
-				_setup_set_piece(MatchState.CORNER, "Home", corner_spot)
-			else:
-				var gk_spot := Vector3(half_l - 5.2, 0.35, 0.0)
-				_setup_set_piece(MatchState.GOAL_KICK, "Away", gk_spot)
+		var side_x := signf(bx)
+		var attacker := "Home" if attack_sign("Home") == side_x else "Away"
+		var defender := "Away" if attacker == "Home" else "Home"
+		if last_team == defender:
+			_setup_set_piece(MatchState.CORNER, attacker, Vector3(side_x * (half_l - 0.35), 0.35, z_sign * (half_w - 0.35)))
 		else:
-			# Left goal line (defended by Home)
-			if last_team == "Home":
-				var corner_spot := Vector3(-half_l + 0.35, 0.35, z_sign * (half_w - 0.35))
-				_setup_set_piece(MatchState.CORNER, "Away", corner_spot)
-			else:
-				var gk_spot := Vector3(-half_l + 5.2, 0.35, 0.0)
-				_setup_set_piece(MatchState.GOAL_KICK, "Home", gk_spot)
+			_setup_set_piece(MatchState.GOAL_KICK, defender, Vector3(side_x * (half_l - 5.2), 0.35, 0.0))
 
 
 func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Vector3) -> void:
 	# Out over the goal line right after a shot: that was close!
 	if new_state != MatchState.THROW_IN and not last_shot.is_empty() and match_clock - float(last_shot.time) < 2.0:
 		audio.play_gasp()
+	events.ai_coach()
 	goal_reset_cooldown = 0.45
 	set_piece_team = awarded_team
 	set_piece_spot = ball_spot
@@ -1141,7 +1479,7 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 		corner_variant = corner_count % 3
 		corner_count += 1
 	if new_state == MatchState.GOAL_KICK:
-		set_piece_taker = team_list[0] # Goalkeeper takes goal kick
+		set_piece_taker = keeper_of(awarded_team) # Goalkeeper takes goal kick
 	else:
 		# Closest outfield player on awarded team takes the throw-in / corner
 		var best_d := 99999.0
@@ -1177,7 +1515,7 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 			set_piece_taker.facing_direction = inward_dir
 			set_piece_taker.rotation.y = atan2(-inward_dir.x, -inward_dir.z)
 		if set_piece_receiver != null:
-			var rec_x := clampf(ball_spot.x + (2.5 if awarded_team == "Home" else -2.5), -26.0, 26.0)
+			var rec_x := clampf(ball_spot.x + 2.5 * attack_sign(awarded_team), -26.0, 26.0)
 			var rec_z := side_sign * (pitch.pitch_width * 0.5 - 6.5)
 			set_piece_receiver.global_position = Vector3(rec_x, 0.02, rec_z)
 	elif new_state == MatchState.CORNER:
@@ -1199,7 +1537,7 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 				2: # Deeper cutback / far-side cross.
 					set_piece_receiver.global_position = Vector3(goal_sign * (half_l - 15.0), 0.02, -side_sign * 3.0)
 	elif new_state == MatchState.GOAL_KICK:
-		var fwd_x := 1.0 if awarded_team == "Home" else -1.0
+		var fwd_x := attack_sign(awarded_team)
 		inward_dir = Vector3(fwd_x, 0.0, 0.0)
 		if set_piece_taker != null:
 			set_piece_taker.global_position = Vector3(ball_spot.x - fwd_x * 0.8, 0.02, 0.0)
@@ -1224,6 +1562,8 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 	# If Home team is awarded the set piece, switch active human control to the receiver (or taker)
 	if awarded_team == "Home" and set_piece_receiver != null:
 		set_active_human_player(set_piece_receiver)
+	elif awarded_team == "Away" and net.hosting_match():
+		set_away_human_player(set_piece_receiver)
 
 	var msg := ""
 	match new_state:
@@ -1235,6 +1575,10 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 			msg = "Abstoß für %s!" % team_label
 		MatchState.KICK_OFF:
 			msg = "Anstoß für %s!" % team_label
+		MatchState.FREE_KICK:
+			msg = "Freistoß für %s!" % team_label
+		MatchState.PENALTY:
+			msg = "Elfmeter für %s!" % team_label
 
 	_transition_to_state(new_state, msg)
 
@@ -1248,13 +1592,13 @@ func _execute_set_piece_restart() -> void:
 	if set_piece_receiver != null:
 		target_pos = set_piece_receiver.global_position
 	else:
-		var fwd_x := 1.0 if set_piece_team == "Home" else -1.0
+		var fwd_x := attack_sign(set_piece_team)
 		target_pos = Vector3(clampf(set_piece_spot.x + fwd_x * 8.0, -24.0, 24.0), 0.0, 0.0)
 
 	var dir := (target_pos - ball.global_position)
 	dir.y = 0.0
 	if dir.length_squared() < 0.01:
-		dir = Vector3(1.0 if set_piece_team == "Home" else -1.0, 0.0, 0.0)
+		dir = Vector3(attack_sign(set_piece_team), 0.0, 0.0)
 	dir = dir.normalized()
 
 	var power := 5.6
@@ -1322,15 +1666,27 @@ func rate_goal(credited: bool) -> int:
 func _is_presentation() -> bool:
 	if match_state == MatchState.FULL_TIME:
 		return career_menu == null or not career_menu.visible
+	if match_state == MatchState.HALF_TIME:
+		if net.guest_match():
+			return not career_menu.visible
+		return half_time_break_enabled and not events.half_time_menu_shown
 	return _is_goal_presentation() or match_state == MatchState.PRE_MATCH
 
 
 func _skip_presentation() -> void:
+	if net.guest_match() and match_state != MatchState.FULL_TIME:
+		net.send_action("skip")
+		return
 	if match_state == MatchState.PRE_MATCH:
 		_finish_pre_match()
+	elif match_state == MatchState.HALF_TIME:
+		events.show_half_time_menu()
 	elif match_state == MatchState.FULL_TIME:
 		goal_panel.hide()
 		career_menu.visible = true
+		if net.is_online():
+			career_menu.show_tab(CareerMenuUI.ScreenTab.NETWORK)
+			return
 		career_menu.show_tab(CareerMenuUI.ScreenTab.MAIN_MENU if is_friendly_match else CareerMenuUI.ScreenTab.CAREER_HUB)
 	else:
 		_finish_goal_presentation()
@@ -1341,9 +1697,7 @@ func _begin_match(message: String) -> void:
 	last_shot = {}
 	run_owner = null
 	goal_panel.hide()
-	# Everybody starts rested; the last match must not drain this one.
-	for p in home_players + away_players:
-		p.current_stamina = 100.0
+	hide_banner()
 	pitch.set_crowd_teams(home_team_data.primary_color, away_team_data.primary_color, home_team_data.short_name)
 	reset_positions("Home")
 	if not pre_match_enabled:
@@ -1384,9 +1738,9 @@ func _show_full_time_panel() -> void:
 	var away: Dictionary = match_stats["Away"]
 	var total: float = maxf(home.possession + away.possession, 0.1)
 	goal_panel.show()
-	goal_banner.text = "%s %d : %d %s   ·   Schüsse %d:%d   ·   Paraden %d:%d   ·   Ballbesitz %d%%\n%s" % [
+	goal_banner.text = "%s %d : %d %s   ·   Fouls %d:%d   ·   Schüsse %d:%d   ·   Paraden %d:%d   ·   Ballbesitz %d%%\n%s" % [
 		home_team_data.short_name, score_home, score_away, away_team_data.short_name,
-		home.shots, away.shots, home.saves, away.saves, roundi(100.0 * home.possession / total),
+		events.foul_count.Home, events.foul_count.Away, home.shots, away.shots, home.saves, away.saves, roundi(100.0 * home.possession / total),
 		"[A / B / Start] Weiter" if controller_prompt else "[Leertaste / Enter] Weiter"]
 	if score_home != score_away and is_instance_valid(pitch.crowd):
 		pitch.crowd.celebrate(score_home > score_away, 0.8, 8.0)
@@ -1399,7 +1753,7 @@ func _is_goal_presentation() -> bool:
 func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
 	# State gate also rejects duplicate detector callbacks and any events
 	# during celebration or render-only replay.
-	if goal_reset_cooldown > 0.0 or match_state != MatchState.PLAYING or (career_menu != null and career_menu.visible):
+	if goal_reset_cooldown > 0.0 or match_state != MatchState.PLAYING or is_paused() or net.guest_match():
 		return
 	if scoring_team != "Home" and scoring_team != "Away":
 		return
@@ -1448,6 +1802,7 @@ func _closest_to_point(team: Array[Player], point: Vector3, exclude: Player = nu
 
 func _freeze_goal_world() -> void:
 	player_processing.clear()
+	banner_card.hide()
 	for p in home_players + away_players:
 		player_processing.append(p.is_physics_processing())
 		p.set_physics_process(false)
@@ -1489,13 +1844,14 @@ func _process_goal_presentation(delta: float) -> void:
 				if p.role == "GK" or p.role == "DEF":
 					p.visual.hold_emotion("disappointment", goal_elapsed - 0.4)
 			var focus := goal_focus.global_position + Vector3(0, 1.05, 0)
-			var desired := focus + Vector3(3.0 if goal_team == "Home" else -3.0, 2.4, 5.2)
+			var desired := focus + Vector3(3.0 * attack_sign(goal_team), 2.4, 5.2)
 			camera.fov = lerpf(camera.fov, 52.0, clampf(delta * 4.0, 0.0, 1.0))
 			camera.global_position = camera.global_position.lerp(desired, clampf(delta * 5.0, 0.0, 1.0))
 			camera.look_at(focus)
 		if goal_elapsed >= 2.3:
-			if goal_presentation_enabled and goal_presentation.begin_replay(self):
+			if goal_presentation_enabled and not net.hosting_match() and goal_presentation.begin_replay(self):
 				_transition_to_state(MatchState.GOAL_REPLAY)
+				events.referee.hide()
 				goal_banner.text = "TORWIEDERHOLUNG · ZEITLUPE\n" + _skip_hint()
 				_update_replay_camera()
 			else:
@@ -1511,7 +1867,7 @@ func _update_replay_camera() -> void:
 	if not is_instance_valid(goal_presentation.ball_proxy):
 		return
 	var pos := goal_presentation.ball_proxy.global_position
-	var side := 1.0 if goal_team == "Home" else -1.0
+	var side := attack_sign(goal_team)
 	var goal_x := side * pitch.pitch_length * 0.5
 	var remaining := goal_presentation.duration() - goal_presentation.replay_time
 	if remaining > 1.8:
@@ -1530,6 +1886,7 @@ func _finish_goal_presentation() -> void:
 	if not _is_goal_presentation():
 		return
 	goal_presentation.finish()
+	events.referee.show()
 	goal_panel.hide()
 	_unfreeze_world()
 	var concede_team := "Away" if goal_team == "Home" else "Home"
@@ -1538,7 +1895,7 @@ func _finish_goal_presentation() -> void:
 	var team := home_players if concede_team == "Home" else away_players
 	set_piece_taker = _closest_to_point(team, Vector3.ZERO)
 	set_piece_receiver = _closest_to_point(team, Vector3.ZERO, set_piece_taker)
-	var side := 1.0 if concede_team == "Home" else -1.0
+	var side := attack_sign(concede_team)
 	if set_piece_taker != null:
 		set_piece_taker.global_position = Vector3(-side * 0.9, 0.02, 0.0)
 	if set_piece_receiver != null:
@@ -1552,6 +1909,7 @@ func _finish_goal_presentation() -> void:
 
 
 func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
+	net.leave_for_local_match()
 	is_friendly_match = true
 	score_home = 0
 	score_away = 0
@@ -1566,6 +1924,7 @@ func _on_start_friendly_match(home_idx: int, away_idx: int) -> void:
 
 
 func _on_start_career_match() -> void:
+	net.leave_for_local_match()
 	is_friendly_match = false
 	score_home = 0
 	score_away = 0
@@ -1575,11 +1934,21 @@ func _on_start_career_match() -> void:
 	corner_count = 0
 	home_team_data = career.get_user_club()
 	away_team_data = career.get_next_opponent_club()
+	career.replace_unavailable(home_team_data)
+	career.replace_unavailable(away_team_data)
 	_apply_team_lineups_to_pitch()
 	_begin_match("Spieltag %d: %s vs %s" % [career.current_matchday, home_team_data.short_name, away_team_data.short_name])
 
 
 func _apply_team_lineups_to_pitch() -> void:
+	# Fresh match: first half ends, full teams, nobody carries a card or an injury over.
+	sides_swapped = false
+	_assign_goals()
+	home_players = home_roster.duplicate()
+	away_players = away_roster.duplicate()
+	for p in home_players + away_players:
+		p.enter_pitch()
+	events.begin_match()
 	var home_offsets := TeamData.get_formation_offsets(home_team_data.formation_name)
 	var away_offsets := TeamData.get_formation_offsets(away_team_data.formation_name)
 
@@ -1637,7 +2006,7 @@ func _update_hud() -> void:
 		var state_tag := get_match_state_name(match_state)
 		var owner := ball.controlled_by as Player if ball != null else null
 		var possession := "Freier Ball" if owner == null else ("%s #%d" % [h_name if owner.team_side == "Home" else a_name, owner.shirt_number])
-		score_label.text = "OF3D 1.7 | %s %d:%d %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | Ball: %s | %s" % [
+		score_label.text = "OF3D 1.8 | %s %d:%d %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | Ball: %s | %s" % [
 			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, possession, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
@@ -1663,8 +2032,8 @@ func reset_positions(kickoff_team: String = "Home") -> void:
 			hp.is_jumping = false
 			hp.global_position = hp.home_position + Vector3(0.0, 0.02, 0.0)
 			hp.velocity = Vector3.ZERO
-			hp.facing_direction = Vector3(1.0, 0.0, 0.0)
-			hp.rotation.y = -PI / 2.0
+			hp.facing_direction = Vector3(attack_sign("Home"), 0.0, 0.0)
+			hp.rotation.y = -PI / 2.0 * attack_sign("Home")
 
 	for ap in away_players:
 		if ap != null:
@@ -1672,11 +2041,11 @@ func reset_positions(kickoff_team: String = "Home") -> void:
 			ap.is_jumping = false
 			ap.global_position = ap.home_position + Vector3(0.0, 0.02, 0.0)
 			ap.velocity = Vector3.ZERO
-			ap.facing_direction = Vector3(-1.0, 0.0, 0.0)
-			ap.rotation.y = PI / 2.0
+			ap.facing_direction = Vector3(attack_sign("Away"), 0.0, 0.0)
+			ap.rotation.y = -PI / 2.0 * attack_sign("Away")
 
 	if active_player != null:
-		active_player.global_position = Vector3(-2.0, 0.02, 0.0)
+		active_player.global_position = Vector3(-2.0 * attack_sign("Home"), 0.02, 0.0)
 		active_player.velocity = Vector3.ZERO
-		active_player.facing_direction = Vector3(1.0, 0.0, 0.0)
-		active_player.rotation.y = -PI / 2.0
+		active_player.facing_direction = Vector3(attack_sign("Home"), 0.0, 0.0)
+		active_player.rotation.y = -PI / 2.0 * attack_sign("Home")

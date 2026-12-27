@@ -514,6 +514,25 @@ func celebrate_pose(time: float, intensity: float = 1.0) -> void:
 	right_knee_pivot.rotation.x = 0.0
 
 
+# Guest in a network match: same clip and time as on the host's screen.
+func show_network_pose(clip: String, position: float, speed: float, delta: float) -> void:
+	if art_animation == null or not art_animation.has_animation(clip):
+		return
+	_play_art(clip)
+	var rate := 1.0
+	if CLIP_SPEED.has(clip):
+		rate = clampf(speed / float(CLIP_SPEED[clip]), 0.75, 1.65)
+	var length := art_animation.get_animation(clip).length
+	var target := minf(position, length - 0.01)
+	var gap := target - art_animation.current_animation_position
+	if CLIP_SPEED.has(clip):
+		gap = wrapf(gap, -length * 0.5, length * 0.5) # Steps repeat: catch up the short way round
+	if absf(gap) > 0.25:
+		art_animation.seek(target, true)
+	else:
+		art_animation.advance(delta * maxf(0.0, rate + gap * 4.0))
+
+
 # Plays an emotion clip at an exact time; stays in the last pose when the clip is over.
 func hold_emotion(clip: String, time: float) -> void:
 	if art_animation == null or not art_animation.has_animation(clip):

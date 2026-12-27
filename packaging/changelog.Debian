@@ -1,3 +1,11 @@
+openfootball3d (1.8.0-1) unstable; urgency=medium
+
+  * Half-time break, change of ends, coach menu with substitutions.
+  * Fouls, cards, free kicks, penalties, injuries, suspensions.
+  * Network match for two players.
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 15:00:00 +0100
+
 openfootball3d (1.7.0-1) unstable; urgency=medium
 
   * Goalkeeper saves, rewritten team AI, goal line fixes.

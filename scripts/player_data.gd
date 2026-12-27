@@ -20,6 +20,8 @@ class_name PlayerData
 @export var contract_years: int = 3
 @export var current_stamina: float = 100.0
 @export var xp: float = 0.0
+@export var matches_out: int = 0        # Injured or suspended for this many matchdays
+@export var out_reason: String = ""
 
 
 func _init(
@@ -95,7 +97,9 @@ func to_dict() -> Dictionary:
 		"market_value": market_value,
 		"wage": wage,
 		"contract_years": contract_years,
-		"current_stamina": current_stamina
+		"current_stamina": current_stamina,
+		"matches_out": matches_out,
+		"out_reason": out_reason
 	}
 
 
@@ -115,4 +119,6 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	p.wage = int(d.get("wage", p.wage))
 	p.contract_years = int(d.get("contract_years", 3))
 	p.current_stamina = float(d.get("current_stamina", 100.0))
+	p.matches_out = int(d.get("matches_out", 0))
+	p.out_reason = str(d.get("out_reason", ""))
 	return p

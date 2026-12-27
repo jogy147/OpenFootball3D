@@ -41,6 +41,9 @@ var dribble_touch_cooldown: float = 0.0
 var ai_decision_cooldown: float = 0.0
 var switch_input_grace_timer: float = 0.0
 var stumble_timer: float = 0.0          # Slowed down after a missed tackle
+var fatigue: float = 0.0                # Lowers the stamina ceiling; only a substitution brings fresh legs
+var injured: bool = false
+var contact_timer: float = 0.0
 
 # Goalkeeper: reaction, dive and holding the ball in the hands
 const GK_REACTION_TIME := 0.17
@@ -133,7 +136,7 @@ func setup_from_data(
 			role = "DEF"
 	_recompute_stats_from_attributes()
 	reset_match_state()
-	facing_direction = Vector3(1.0, 0.0, 0.0) if team_side == "Home" else Vector3(-1.0, 0.0, 0.0)
+	facing_direction = Vector3(_attack_x(), 0.0, 0.0)
 	rotation.y = atan2(-facing_direction.x, -facing_direction.z)
 	if visual != null:
 		visual.apply_kit(jersey_col, shorts_col, socks_col, shirt_number, p_name_str)
@@ -147,6 +150,25 @@ func _recompute_stats_from_attributes() -> void:
 	pass_power = lerpf(3.3, 5.1, clampf((attr_pass_accuracy - 40.0) / 59.0, 0.0, 1.0))
 	shoot_power = lerpf(7.5, 11.5, clampf((attr_shot_power - 40.0) / 59.0, 0.0, 1.0))
 	dribble_push_force = lerpf(1.7, 1.15, clampf((attr_ball_control - 40.0) / 59.0, 0.0, 1.0))
+
+
+func leave_pitch() -> void:
+	ai_enabled = false
+	is_human_controlled = false
+	visual.set_active_indicator(false)
+	velocity = Vector3.ZERO
+	set_physics_process(false)
+	hide()
+	global_position = Vector3(0.0, -30.0, 0.0)
+
+
+func enter_pitch() -> void:
+	ai_enabled = true
+	injured = false
+	fatigue = 0.0
+	current_stamina = 100.0
+	set_physics_process(true)
+	show()
 
 
 func reset_match_state() -> void:
@@ -168,7 +190,8 @@ func set_human_controlled(active: bool) -> void:
 		simulated_input_dir = Vector2.ZERO
 		is_sprinting = false
 	if visual != null:
-		visual.set_active_indicator(active)
+		# Ring and name tag only for the player sitting at this computer
+		visual.set_active_indicator(active and team_side == "Home")
 
 
 func _physics_process(delta: float) -> void:
@@ -189,7 +212,7 @@ func _physics_process(delta: float) -> void:
 	var match_allows_play := true
 	if match_context != null and "match_state" in match_context:
 		# GameManager.MatchState.PLAYING == 0
-		if match_context.get("match_state") != 0 or (match_context.career_menu != null and match_context.career_menu.visible):
+		if match_context.get("match_state") != 0 or match_context.is_paused():
 			match_allows_play = false
 
 	var input_dir := Vector2.ZERO
@@ -200,7 +223,10 @@ func _physics_process(delta: float) -> void:
 		wants_sprint = false
 	elif is_human_controlled or simulated_input_dir.length_squared() > 0.001:
 		input_dir = _get_movement_input()
-		wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT) or (is_human_controlled and match_context != null and match_context.controller_sprinting())
+		if is_human_controlled and team_side == "Away" and match_context != null:
+			wants_sprint = match_context.net.guest_sprint
+		else:
+			wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT) or (is_human_controlled and match_context != null and match_context.controller_sprinting())
 	elif ai_enabled:
 		input_dir = _compute_ai_movement_and_actions(delta)
 		wants_sprint = is_sprinting
@@ -211,7 +237,12 @@ func _physics_process(delta: float) -> void:
 		current_stamina = maxf(0.0, current_stamina - drain_rate * delta)
 	else:
 		wants_sprint = false
-		current_stamina = minf(100.0, current_stamina + 3.5 * delta)
+		current_stamina = minf(100.0 - fatigue, current_stamina + 3.5 * delta)
+	if match_allows_play:
+		# Running costs the same share of a match whatever match length is set.
+		var pace: float = match_context.match_speed_minutes_per_sec / 0.25 if match_context != null else 1.0
+		var effort := Vector2(velocity.x, velocity.z).length() * (2.1 - attr_stamina / 70.0)
+		fatigue = minf(55.0, fatigue + effort * 0.024 * pace * delta)
 
 	if player_data != null:
 		player_data.current_stamina = current_stamina
@@ -226,6 +257,8 @@ func _physics_process(delta: float) -> void:
 		current_max_speed *= 0.93 if wants_sprint else 0.88
 	if stumble_timer > 0.0:
 		current_max_speed *= 0.35
+	if injured:
+		current_max_speed *= 0.55
 	if gk_dive_timer > 0.0 or gk_recover_timer > 0.0:
 		move_vec = Vector3.ZERO
 
@@ -288,7 +321,10 @@ func _physics_process(delta: float) -> void:
 
 
 
+# +1 when this team attacks towards +X. The teams change ends at half-time.
 func _attack_x() -> float:
+	if match_context != null and match_context.has_method("attack_sign"):
+		return match_context.attack_sign(team_side)
 	return 1.0 if team_side == "Home" else -1.0
 
 
@@ -471,6 +507,9 @@ func _get_movement_input() -> Vector2:
 	if not is_human_controlled:
 		return Vector2.ZERO
 
+	if team_side == "Away" and match_context != null:
+		return match_context.net.guest_direction
+
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		dir.x += 1.0
@@ -492,7 +531,7 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 	ball_pos.y = 0.0
 	var my_pos := global_position
 	var dist_to_ball := Vector2(my_pos.x, my_pos.z).distance_to(Vector2(ball_pos.x, ball_pos.z))
-	var attack_x := 1.0 if team_side == "Home" else -1.0
+	var attack_x := _attack_x()
 	var goal := Vector3((pitch_half_length - 0.8) * attack_x, 0.0, 0.0)
 	var own_goal := Vector3(-goal.x, 0.0, 0.0)
 	var holder := ball_ref.controlled_by as Player
@@ -528,6 +567,13 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 			return _steer_towards(Vector3(ball_pos.x - attack_x * 7.0, 0.0, ball_pos.z), 0.5)
 		var approach := ball_pos - Vector3(attack_x, 0.0, 0.0) * 0.7
 		is_sprinting = dist_to_ball > 3.0
+		# Tugging and pushing while pressing: the longer the contact, the likelier the whistle.
+		if global_position.distance_to(holder.global_position) < 1.6:
+			contact_timer += _delta
+		if contact_timer > 0.5:
+			contact_timer = 0.0
+			if match_context.events.check_foul(self, holder, 0.75):
+				return Vector2.ZERO
 		if dist_to_ball < 1.23 and ball_ref.possession_lock <= 0.0 and ai_decision_cooldown <= 0.0:
 			ai_decision_cooldown = 0.55
 			var duel := 0.52 + (attr_ball_control - holder.attr_ball_control) * 0.006
@@ -543,6 +589,8 @@ func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
 				ball_ref.possession_lock = maxf(ball_ref.possession_lock, 0.45)
 				if visual != null:
 					visual.trigger_art_action("tackle_slide")
+				if match_context.events.check_foul(self, holder):
+					return Vector2.ZERO
 		return _steer_towards(approach, 0.35)
 
 	return _steer_towards(_tactical_target(ball_pos, attack_x, own_possession), 0.8) * (0.95 if own_possession else 0.9)
@@ -574,6 +622,9 @@ func _tactical_target(ball_pos: Vector3, attack_x: float, own_possession: bool) 
 			target += match_context.dribble_escape(self) * 1.8
 	else:
 		target.x += ball_pos.x * 0.52 - attack_x * 1.8
+	if match_context != null:
+		target.x += attack_x * 3.0 * float(match_context.events.tactic[team_side])
+	if not own_possession:
 		target.z = home_position.z * 0.8 + ball_pos.z * 0.26
 		if role == "DEF" and ball_pos.x * attack_x < -12.0:
 			target.x = -attack_x * (pitch_half_length - 6.5)
@@ -789,15 +840,22 @@ func perform_tackle() -> bool:
 		return false
 	if holder != null:
 		if ball_ref.possession_lock > 0.0:
+			_report_missed_tackle(holder)
 			return false
 		var from_holder := global_position - holder.global_position
 		from_holder.y = 0.0
 		# The owner shields the ball from challenges from behind.
 		if from_holder.length() > 1.8 or holder.facing_direction.dot(from_holder.normalized()) < -0.20:
+			_report_missed_tackle(holder)
 			return false
 	ball_ref.take_control(self)
 	dribble_touch_cooldown = 0.4
 	return true
+
+
+func _report_missed_tackle(holder: Player) -> void:
+	if match_context != null and match_context.events != null:
+		match_context.events.check_foul(self, holder)
 
 
 func perform_jump() -> bool:

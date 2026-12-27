@@ -9,11 +9,13 @@ signal goal_replay_changed(enabled: bool)
 signal pre_match_changed(enabled: bool)
 signal music_changed(enabled: bool)
 signal effects_changed(enabled: bool)
+signal fouls_changed(enabled: bool)
+signal network_match_requested(home_idx: int, away_idx: int)
 signal fan_volume_changed(step: int)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
-enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS }
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK }
 
 var career: CareerManager = null
 var current_tab: ScreenTab = ScreenTab.MAIN_MENU
@@ -32,6 +34,24 @@ var gfx_cam_zoom: float = 1.0
 var main_menu_panel: Control
 var career_hub_panel: Control
 var settings_panel: Control
+var coach_panel: Control
+var network_panel: Control
+var net: NetGame = null
+var network_status: Label
+var network_address: LineEdit
+var network_home: OptionButton
+var network_away: OptionButton
+var network_buttons: Dictionary = {}
+
+# Coach screen (substitutions and tactics during a match)
+var coach_game: GameManager = null
+var coach_title: Label
+var coach_status: Label
+var coach_pitch_list: ItemList
+var coach_bench_list: ItemList
+var coach_formation: OptionButton
+var coach_tactic: OptionButton
+var coach_continue: Button
 
 # Career Hub Widgets
 var header_label: Label
@@ -77,6 +97,13 @@ func show_tab(tab: ScreenTab) -> void:
 		career_hub_panel.visible = (tab == ScreenTab.CAREER_HUB)
 	if settings_panel != null:
 		settings_panel.visible = (tab == ScreenTab.SETTINGS)
+	if coach_panel != null:
+		coach_panel.visible = (tab == ScreenTab.COACH)
+	if network_panel != null:
+		network_panel.visible = (tab == ScreenTab.NETWORK)
+		if net != null:
+			net.search_hosts(tab == ScreenTab.NETWORK)
+			_refresh_network()
 	_refresh_ui()
 
 
@@ -95,6 +122,8 @@ func _build_ui() -> void:
 	_build_main_menu_panel()
 	_build_career_hub_panel()
 	_build_settings_panel()
+	_build_coach_panel()
+	_build_network_panel()
 	controller_hint = Label.new()
 	controller_hint.position = Vector2(16, 2)
 	controller_hint.size = Vector2(1248, 24)
@@ -130,7 +159,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.7"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.8"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -200,6 +229,13 @@ func _build_main_menu_panel() -> void:
 	)
 	vbox.add_child(btn_continue_career)
 
+	var btn_network := Button.new()
+	btn_network.name = "BtnNetwork"
+	btn_network.text = "Zu zweit spielen (Netzwerk)"
+	btn_network.custom_minimum_size = Vector2(0, 42)
+	btn_network.pressed.connect(func() -> void: show_tab(ScreenTab.NETWORK))
+	vbox.add_child(btn_network)
+
 	# 4. Einstellungen
 	var btn_settings := Button.new()
 	btn_settings.name = "BtnSettings"
@@ -242,7 +278,7 @@ func _build_settings_panel() -> void:
 	card.add_child(margin)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 9)
+	vbox.add_theme_constant_override("separation", 6)
 	margin.add_child(vbox)
 
 	var lbl := Label.new()
@@ -299,6 +335,7 @@ func _build_settings_panel() -> void:
 
 	for entry in [["PreMatchToggle", "pre_match", "Einlaufen & Choreo vor dem Anpfiff (überspringbar)", pre_match_changed],
 			["MusicToggle", "music", "Musik", music_changed],
+			["FoulsToggle", "fouls", "Fouls, Karten & Verletzungen", fouls_changed],
 			["EffectsToggle", "effects", "Stadiongeräusche (Fans & Pfiffe)", effects_changed]]:
 		var toggle := CheckButton.new()
 		toggle.name = entry[0]
@@ -408,6 +445,262 @@ func load_settings() -> void:
 	set_deferred("loading_settings", false)
 
 
+func _build_network_panel() -> void:
+	network_panel = CenterContainer.new()
+	network_panel.name = "NetworkPanel"
+	network_panel.custom_minimum_size = Vector2(1280, 720)
+	network_panel.size = Vector2(1280, 720)
+	network_panel.hide()
+	add_child(network_panel)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(620, 480)
+	network_panel.add_child(card)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 28)
+	card.add_child(margin)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 14)
+	margin.add_child(rows)
+	var title := Label.new()
+	title.text = "ZU ZWEIT SPIELEN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	rows.add_child(title)
+	network_status = Label.new()
+	network_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	network_status.custom_minimum_size = Vector2(0, 74)
+	network_status.modulate = Color(0.85, 0.96, 0.75)
+	network_status.text = "Einer eröffnet das Spiel, der andere tritt bei. Beide müssen im selben Netzwerk sein."
+	rows.add_child(network_status)
+
+	_network_button(rows, "host", "Spiel eröffnen (du bist Heim)", func() -> void: net.host_game())
+	var join_row := HBoxContainer.new()
+	join_row.add_theme_constant_override("separation", 10)
+	rows.add_child(join_row)
+	network_address = LineEdit.new()
+	network_address.placeholder_text = "Adresse, z. B. 192.168.178.20"
+	network_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	network_address.text_submitted.connect(func(text: String) -> void: net.join_game(text))
+	join_row.add_child(network_address)
+	_network_button(join_row, "join", "Beitreten (Auswärts)", func() -> void: net.join_game(network_address.text))
+
+	var clubs := HBoxContainer.new()
+	clubs.alignment = BoxContainer.ALIGNMENT_CENTER
+	clubs.add_theme_constant_override("separation", 10)
+	rows.add_child(clubs)
+	network_home = OptionButton.new()
+	network_away = OptionButton.new()
+	for selector: OptionButton in [network_home, network_away]:
+		selector.custom_minimum_size = Vector2(230, 36)
+	clubs.add_child(network_home)
+	var versus := Label.new()
+	versus.text = "gegen"
+	clubs.add_child(versus)
+	clubs.add_child(network_away)
+	_network_button(rows, "start", "Anpfiff!", func() -> void:
+		var away := network_away.selected
+		if away == network_home.selected:
+			away = (away + 1) % network_away.item_count
+		network_match_requested.emit(network_home.selected, away))
+	_network_button(rows, "leave", "Verbindung trennen", func() -> void: net.leave("Verbindung getrennt."))
+	_network_button(rows, "back", "Zurück zum Hauptmenü", func() -> void: show_tab(ScreenTab.MAIN_MENU))
+
+
+func _network_button(parent: Container, key: String, text: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 42)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	network_buttons[key] = button
+
+
+func setup_network(p_net: NetGame) -> void:
+	net = p_net
+	net.status_changed.connect(func(text: String) -> void: network_status.text = text)
+	net.connection_changed.connect(_refresh_network)
+
+
+func _refresh_network() -> void:
+	if network_buttons.is_empty() or net == null or career == null:
+		return
+	if network_home.item_count == 0:
+		for club in career.clubs:
+			network_home.add_item(club.team_name)
+			network_away.add_item(club.team_name)
+		network_away.select(1)
+	if net.found_host != "" and network_address.text == "":
+		network_address.text = net.found_host
+	var online := net.is_online()
+	network_buttons["host"].disabled = online
+	network_buttons["join"].disabled = online
+	network_address.editable = not online
+	network_buttons["leave"].disabled = not online
+	network_buttons["start"].disabled = not (net.is_host() and net.guest_id != 0)
+	network_home.disabled = net.is_guest()
+	network_away.disabled = net.is_guest()
+
+
+# The guest coaches the away team.
+func _coach_side() -> String:
+	return "Away" if net != null and net.guest_match() else "Home"
+
+
+func _build_coach_panel() -> void:
+	coach_panel = MarginContainer.new()
+	coach_panel.name = "CoachPanel"
+	coach_panel.size = Vector2(1280, 720)
+	coach_panel.custom_minimum_size = Vector2(1280, 720)
+	for side in ["left", "right"]:
+		coach_panel.add_theme_constant_override("margin_" + side, 60)
+	coach_panel.add_theme_constant_override("margin_top", 34)
+	coach_panel.add_theme_constant_override("margin_bottom", 34)
+	add_child(coach_panel)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 12)
+	coach_panel.add_child(rows)
+	coach_title = Label.new()
+	coach_title.add_theme_font_size_override("font_size", 24)
+	coach_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(coach_title)
+	coach_status = Label.new()
+	coach_status.modulate = Color(0.85, 0.96, 0.75)
+	coach_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rows.add_child(coach_status)
+
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 20)
+	rows.add_child(columns)
+	coach_pitch_list = _coach_column(columns, "AUF DEM PLATZ – wer geht raus?", 1.35)
+	coach_bench_list = _coach_column(columns, "ERSATZBANK – wer kommt rein?", 1.0)
+
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 14)
+	rows.add_child(bar)
+	coach_formation = OptionButton.new()
+	for entry in ["4-3-3", "4-4-2", "3-5-2"]:
+		coach_formation.add_item("Formation " + entry)
+	coach_formation.item_selected.connect(func(index: int) -> void:
+		if net.guest_match():
+			net.send_coach("formation", index, 0)
+		else:
+			coach_game.events.set_formation("Home", coach_formation.get_item_text(index).trim_prefix("Formation "))
+		coach_status.text = "Neue Formation: " + coach_formation.get_item_text(index).trim_prefix("Formation "))
+	bar.add_child(coach_formation)
+	coach_tactic = OptionButton.new()
+	for entry in ["Taktik: Defensiv", "Taktik: Normal", "Taktik: Offensiv"]:
+		coach_tactic.add_item(entry)
+	coach_tactic.item_selected.connect(func(index: int) -> void:
+		if net.guest_match():
+			net.send_coach("tactic", index - 1, 0)
+		else:
+			coach_game.events.tactic["Home"] = index - 1
+		coach_status.text = coach_tactic.get_item_text(index))
+	bar.add_child(coach_tactic)
+	var swap := Button.new()
+	swap.name = "BtnSubstitute"
+	swap.text = "Auswechseln"
+	swap.custom_minimum_size = Vector2(220, 42)
+	swap.pressed.connect(_on_coach_substitute)
+	bar.add_child(swap)
+	coach_continue = Button.new()
+	coach_continue.name = "BtnCoachContinue"
+	coach_continue.custom_minimum_size = Vector2(0, 42)
+	coach_continue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coach_continue.pressed.connect(func() -> void: visible = false)
+	bar.add_child(coach_continue)
+
+
+func _coach_column(parent: Container, title: String, stretch: float) -> ItemList:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_stretch_ratio = stretch
+	parent.add_child(column)
+	var label := Label.new()
+	label.text = title
+	column.add_child(label)
+	var list := ItemList.new()
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.add_theme_font_size_override("font_size", 17)
+	column.add_child(list)
+	return list
+
+
+func open_coach(message: String, focus: Player) -> void:
+	var half_time := coach_game.match_state == GameManager.MatchState.HALF_TIME
+	coach_title.text = message if half_time else "TRAINER  –  %d. Minute" % int(coach_game.match_minute)
+	coach_status.text = "Zeit für Wechsel und Taktik. Danach werden die Seiten getauscht." if half_time else message
+	coach_continue.text = "2. Halbzeit anpfeifen" if half_time else "Weiterspielen"
+	show_tab(ScreenTab.COACH)
+	_refresh_coach(focus)
+	visible = true
+	if controller_hint_enabled:
+		controller_focus_first()
+
+
+func _refresh_coach(focus: Player = null) -> void:
+	var events := coach_game.events
+	coach_pitch_list.clear()
+	coach_bench_list.clear()
+	var side := _coach_side()
+	for p in coach_game.players_of(side):
+		var marks := ""
+		if p.injured:
+			marks += "  VERLETZT"
+		if int(events.yellow_cards.get(p.player_data, 0)) > 0:
+			marks += "  Gelb"
+		var index := coach_pitch_list.add_item("%-3s  #%02d  %s   Stärke %d   Kraft %d%%%s" % [p.role, p.shirt_number, p.player_data.player_name,
+			p.player_data.get_overall_rating(), roundi(100.0 - p.fatigue), marks])
+		coach_pitch_list.set_item_metadata(index, p)
+		if p.injured:
+			coach_pitch_list.set_item_custom_fg_color(index, Color(1.0, 0.45, 0.40))
+		elif p.fatigue > 22.0:
+			coach_pitch_list.set_item_custom_fg_color(index, Color(1.0, 0.80, 0.40))
+		if p == focus:
+			coach_pitch_list.select(index)
+	for data: PlayerData in events.bench[side]:
+		var index := coach_bench_list.add_item("%-3s  #%02d  %s   Stärke %d" % [data.role, data.shirt_number, data.player_name, data.get_overall_rating()])
+		coach_bench_list.set_item_metadata(index, data)
+		if focus != null and data.role == focus.role and coach_bench_list.get_selected_items().is_empty():
+			coach_bench_list.select(index)
+	if coach_pitch_list.get_selected_items().is_empty() and coach_pitch_list.item_count > 0:
+		# Suggest whoever needs it most
+		var worst := 1 if coach_pitch_list.item_count > 1 else 0
+		for i in range(coach_pitch_list.item_count):
+			var p: Player = coach_pitch_list.get_item_metadata(i)
+			var other: Player = coach_pitch_list.get_item_metadata(worst)
+			if p.role != "GK" and p.fatigue + (100.0 if p.injured else 0.0) > other.fatigue + (100.0 if other.injured else 0.0):
+				worst = i
+		coach_pitch_list.select(worst)
+	if coach_bench_list.get_selected_items().is_empty() and coach_bench_list.item_count > 0:
+		coach_bench_list.select(0)
+		var leaving: Player = coach_pitch_list.get_item_metadata(coach_pitch_list.get_selected_items()[0])
+		for i in range(coach_bench_list.item_count):
+			if (coach_bench_list.get_item_metadata(i) as PlayerData).role == leaving.role:
+				coach_bench_list.select(i)
+	(coach_panel.find_child("BtnSubstitute", true, false) as Button).text = "Auswechseln (noch %d)" % events.substitutions_left[side]
+	for i in range(coach_formation.item_count):
+		if coach_formation.get_item_text(i).ends_with(events.formation[side]):
+			coach_formation.select(i)
+	coach_tactic.select(int(events.tactic[side]) + 1)
+
+
+func _on_coach_substitute() -> void:
+	var out := coach_pitch_list.get_selected_items()
+	var into := coach_bench_list.get_selected_items()
+	if out.is_empty() or into.is_empty():
+		coach_status.text = "Bitte links und rechts je einen Spieler auswählen."
+		return
+	if net.guest_match():
+		net.send_coach("sub", coach_game.away_roster.find(coach_pitch_list.get_item_metadata(out[0])), into[0])
+		return
+	var result := coach_game.events.substitute(coach_pitch_list.get_item_metadata(out[0]), coach_bench_list.get_item_metadata(into[0]))
+	_refresh_coach()
+	coach_status.text = result
+
+
 func _build_career_hub_panel() -> void:
 	career_hub_panel = MarginContainer.new()
 	career_hub_panel.name = "CareerHubPanel"
@@ -429,7 +722,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.7 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.8 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -683,7 +976,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.7 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.8 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
@@ -734,6 +1027,8 @@ func _refresh_ui() -> void:
 	for i in range(club.squad.size()):
 		var p := club.squad[i]
 		var slot_tag := "START-11" if i < 11 else "BANK    "
+		if p.matches_out > 0:
+			slot_tag = "%s %d Sp." % [p.out_reason.to_upper(), p.matches_out]
 		var entry := "[%s] #%02d (%s) %-14s | OVR %d | Wert: %.2fM | %dJ." % [
 			slot_tag, p.shirt_number, p.role, p.player_name,
 			p.get_overall_rating(), float(p.market_value) / 1000000.0, p.contract_years

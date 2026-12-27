@@ -1,0 +1,460 @@
+extends Node
+class_name MatchEvents
+## Everything around open play: fouls, cards, free kicks, penalties, injuries, substitutions and half-time.
+## GameManager owns the state machine and calls tick_*() for the states handled here.
+
+const BOX_DEPTH := 12.5        # Same lines as the pitch model
+const BOX_HALF_WIDTH := 12.5
+const PENALTY_DISTANCE := 8.5
+const MAX_SUBSTITUTIONS := 5
+const YELLOW := Color(1.0, 0.86, 0.10)
+const RED := Color(0.90, 0.10, 0.12)
+
+var game: GameManager
+var referee: Referee
+var fouls_enabled := true
+var yellow_cards: Dictionary = {}   # PlayerData -> count
+var sent_off: Array[PlayerData] = []
+var injured: Array[PlayerData] = []
+var substitutions_left := {"Home": MAX_SUBSTITUTIONS, "Away": MAX_SUBSTITUTIONS}
+var bench := {"Home": [], "Away": []}
+var tactic := {"Home": 0, "Away": 0} # -1 defensive, 0 normal, 1 attacking
+var formation := {"Home": "4-3-3", "Away": "4-3-3"}
+var foul_count := {"Home": 0, "Away": 0}
+var awaiting_kick := false          # A human free kick or penalty waits for input
+var half_time_menu_shown := false
+
+var _foul := {}
+var _timer := 0.0
+var _foul_applied := false
+var _walkers: Array[Dictionary] = []
+var _walk_time := 0.0
+var _last_ai_change := -100.0
+
+
+func setup(p_game: GameManager) -> void:
+	game = p_game
+	referee = Referee.new()
+	referee.name = "Referee"
+	game.add_child(referee)
+
+
+func begin_match() -> void:
+	yellow_cards.clear()
+	sent_off.clear()
+	injured.clear()
+	_foul = {}
+	awaiting_kick = false
+	half_time_menu_shown = false
+	_last_ai_change = -100.0
+	referee.hide_card()
+	referee.show()
+	for side in ["Home", "Away"]:
+		var team: TeamData = game.team_of(side)
+		substitutions_left[side] = MAX_SUBSTITUTIONS
+		tactic[side] = 0
+		foul_count[side] = 0
+		formation[side] = team.formation_name
+		bench[side] = team.squad.slice(11).filter(func(d: PlayerData) -> bool: return d.matches_out <= 0)
+
+
+# ------------------------------------------------------------------ fouls & cards
+
+# Called for a challenge that did not win the ball. True when the referee blows.
+func check_foul(offender: Player, victim: Player, weight: float = 1.0) -> bool:
+	if not fouls_enabled or victim == null or game.match_state != GameManager.MatchState.PLAYING:
+		return false
+	var gap := offender.global_position - victim.global_position
+	gap.y = 0.0
+	if gap.length() > 1.9:
+		return false
+	var from_behind := victim.facing_direction.dot(gap.normalized()) < -0.20
+	var chance := (0.45 if from_behind else 0.24) * weight
+	if _in_own_box(offender, victim.global_position):
+		chance *= 0.12 # Defenders are careful there
+	if randf() > chance:
+		return false
+	commit_foul(offender, victim, from_behind)
+	return true
+
+
+func commit_foul(offender: Player, victim: Player, from_behind: bool, card: String = "?") -> void:
+	if card == "?":
+		var roll := randf()
+		card = ""
+		if roll < (0.045 if from_behind else 0.012):
+			card = "red"
+		elif roll < (0.42 if from_behind else 0.24):
+			card = "yellow"
+	var penalty := _in_own_box(offender, victim.global_position)
+	var spot := victim.global_position
+	_foul = {"offender": offender, "victim": victim, "penalty": penalty, "team": victim.team_side,
+		"spot": Vector3(clampf(spot.x, -28.5, 28.5), 0.25, clampf(spot.z, -19.0, 19.0)),
+		"hurt": randf() < (0.16 if from_behind else 0.08), "send_off": false}
+	foul_count[offender.team_side] += 1
+	var line := "Foul von %s" % _name(offender)
+	if card == "yellow":
+		yellow_cards[offender.player_data] = int(yellow_cards.get(offender.player_data, 0)) + 1
+		if yellow_cards[offender.player_data] >= 2:
+			card = "second"
+			line = "GELB-ROT für %s!" % _name(offender)
+		else:
+			line = "Gelbe Karte für %s" % _name(offender)
+	elif card == "red":
+		line = "ROTE KARTE für %s!" % _name(offender)
+	_foul.send_off = card == "red" or card == "second"
+	_foul.card = card
+	_foul_applied = false
+	_timer = 3.0 if card != "" else 1.5
+	game.audio.play_whistle()
+	if card != "":
+		game.audio.play_gasp()
+	game.ball.reset_ball(_foul.spot)
+	victim.visual.trigger_art_action("tackle_slide")
+	game._transition_to_state(GameManager.MatchState.FOUL, line + ("  –  ELFMETER!" if penalty else ""))
+	game.show_banner(game.last_event_message, "Freistoß für %s" % game.team_of(victim.team_side).team_name if not penalty else "Strafstoß für %s" % game.team_of(victim.team_side).team_name,
+		Color.TRANSPARENT if card == "" else (YELLOW if card == "yellow" else RED))
+
+
+func tick_foul(delta: float) -> void:
+	var offender: Player = _foul.offender
+	referee.attend(offender.global_position, delta)
+	_timer -= delta
+	if _foul.card != "" and _timer < 2.3 and not referee.card.visible and not _foul_applied:
+		referee.show_card(YELLOW if _foul.card == "yellow" else RED, 2.2)
+	if _timer > 0.0:
+		return
+	if not _foul_applied:
+		_foul_applied = true
+		referee.hide_card()
+		if _foul.send_off:
+			send_off(offender)
+		if _foul.hurt:
+			injure(_foul.victim)
+			# The coach menu may be open now; the free kick follows when it is closed.
+			if game.career_menu.visible:
+				return
+	game.hide_banner()
+	if _foul.penalty:
+		_setup_penalty(_foul.team)
+	else:
+		_setup_free_kick(_foul.team, _foul.spot)
+
+
+func _in_own_box(p: Player, point: Vector3) -> bool:
+	var toward_own_goal := -game.attack_sign(p.team_side) * point.x
+	return toward_own_goal > game.pitch.pitch_length * 0.5 - BOX_DEPTH and absf(point.z) < BOX_HALF_WIDTH
+
+
+func _name(p: Player) -> String:
+	return "#%d %s" % [p.shirt_number, p.player_data.player_name if p.player_data != null else ""]
+
+
+func send_off(p: Player) -> void:
+	sent_off.append(p.player_data)
+	var team := game.players_of(p.team_side)
+	var was_keeper := p.role == "GK"
+	team.erase(p)
+	p.leave_pitch()
+	if was_keeper:
+		# Somebody has to go in goal: the outfield player closest to it.
+		var stand_in := game._closest_to_point(team, Vector3(-game.attack_sign(p.team_side) * 29.0, 0.0, 0.0))
+		if stand_in != null:
+			_dress(stand_in, stand_in.player_data, 0, p.home_position)
+	if game.away_active == p:
+		game.switch_away_player()
+	if game.active_player == p:
+		game.switch_to_closest_home_player(false)
+	game.roster_changed()
+
+
+# ------------------------------------------------------------------ injuries & substitutions
+
+func injure(p: Player) -> void:
+	if p.player_data in injured or p.player_data in sent_off:
+		return
+	injured.append(p.player_data)
+	p.injured = true
+	var text := "%s ist verletzt!" % _name(p)
+	game.last_event_message = text
+	if p.team_side == "Away" and game.net.hosting_match():
+		if can_substitute("Away"):
+			game.net.send_condition() # He must see who is hurt
+			game.net.open_guest_coach(text + " Bitte auswechseln.")
+	elif p.team_side == "Away":
+		var data := _best_replacement(p)
+		if data != null:
+			substitute(p, data)
+	elif substitutions_left.Home > 0 and not bench.Home.is_empty():
+		game.open_coach_menu(text + " Bitte auswechseln.", p)
+
+
+func can_substitute(side: String) -> bool:
+	return substitutions_left[side] > 0 and not bench[side].is_empty()
+
+
+func substitute(p: Player, data: PlayerData) -> String:
+	var side := p.team_side
+	if substitutions_left[side] <= 0:
+		return "Keine Wechsel mehr übrig."
+	if not data in bench[side]:
+		return "Dieser Spieler sitzt nicht auf der Bank."
+	var slot := game.roster_of(side).find(p)
+	if p.role == "GK":
+		slot = 0
+		if data.role != "GK" and bench[side].any(func(d: PlayerData) -> bool: return d.role == "GK"):
+			return "Ins Tor gehört ein Torwart."
+	elif data.role == "GK":
+		return "Der Ersatztorwart kann nur den Torwart ersetzen."
+	var out := p.player_data
+	bench[side].erase(data) # Who leaves may not come back
+	substitutions_left[side] -= 1
+	data.current_stamina = 100.0
+	_dress(p, data, slot, p.home_position)
+	p.fatigue = 0.0
+	p.injured = false
+	p.current_stamina = 100.0
+	game.roster_changed()
+	var text := "Wechsel %s: %s für %s" % [game.team_of(side).short_name, data.player_name, out.player_name]
+	game.last_event_message = text
+	return text
+
+
+func _dress(p: Player, data: PlayerData, slot: int, home: Vector3) -> void:
+	var team := game.team_of(p.team_side)
+	var jersey := team.primary_color
+	if slot == 0:
+		jersey = team.gk_color if p.team_side == "Home" else Color(0.92, 0.55, 0.12)
+	var keep := p.global_position
+	p.setup_from_data(data, p.team_side, home, jersey, team.shorts_color, team.socks_color, slot)
+	p.global_position = keep
+	p.visual.set_active_indicator(p == game.active_player)
+
+
+func _best_replacement(p: Player) -> PlayerData:
+	if not can_substitute(p.team_side):
+		return null
+	var best: PlayerData = null
+	for data: PlayerData in bench[p.team_side]:
+		if (data.role == "GK") != (p.role == "GK"):
+			continue
+		if best == null or (data.role == p.role and best.role != p.role) or (data.role == best.role and data.get_overall_rating() > best.get_overall_rating()):
+			best = data
+	return best
+
+
+# The opponent's coach reacts to tired legs and the score. Called whenever play is stopped.
+func ai_coach() -> void:
+	var minute := game.match_minute
+	if game.net.hosting_match():
+		return # The guest is the coach
+	var lead := game.score_away - game.score_home
+	tactic.Away = 0
+	if minute > 65.0:
+		tactic.Away = -1 if lead > 0 else (1 if lead < 0 else 0)
+	if minute < 55.0 or minute - _last_ai_change < 8.0 or not can_substitute("Away"):
+		return
+	var tired: Player = null
+	for p in game.away_players:
+		if p.role != "GK" and (tired == null or p.fatigue > tired.fatigue):
+			tired = p
+	if tired == null or tired.fatigue < 14.0:
+		return
+	var data := _best_replacement(tired)
+	if data != null:
+		_last_ai_change = minute
+		substitute(tired, data)
+
+
+func set_formation(side: String, name_of_formation: String) -> void:
+	formation[side] = name_of_formation
+	var offsets := TeamData.get_formation_offsets(name_of_formation)
+	var roster := game.roster_of(side)
+	var direction := game.attack_sign(side)
+	for i in range(mini(roster.size(), offsets.size())):
+		if roster[i].role != "GK" or i == 0:
+			roster[i].home_position = Vector3(offsets[i].x * direction, 0.0, offsets[i].z * direction)
+
+
+# ------------------------------------------------------------------ free kicks & penalties
+
+func _setup_free_kick(side: String, spot: Vector3) -> void:
+	game._setup_set_piece(GameManager.MatchState.FREE_KICK, side, spot)
+	var goal := Vector3(game.attack_sign(side) * game.pitch.pitch_length * 0.5, 0.0, 0.0)
+	var to_goal := goal - spot
+	to_goal.y = 0.0
+	_place_taker(game.set_piece_taker, spot, to_goal.normalized())
+	var opponents := game.players_of(_other(side))
+	for p in opponents:
+		var away := p.global_position - spot
+		away.y = 0.0
+		if p.role != "GK" and away.length() < 5.0:
+			var direction := away.normalized() if away.length() > 0.1 else to_goal.normalized()
+			_place(p, spot + direction * 5.4)
+	if to_goal.length() < 22.0:
+		# Three players form a wall in front of the near half of the goal.
+		var line := to_goal.normalized()
+		var across := line.cross(Vector3.UP)
+		var wall := opponents.filter(func(p: Player) -> bool: return p.role != "GK")
+		wall.sort_custom(func(a: Player, b: Player) -> bool: return a.global_position.distance_squared_to(spot) < b.global_position.distance_squared_to(spot))
+		for i in range(mini(3, wall.size())):
+			_place(wall[i], spot + line * 5.2 + across * (0.35 + 0.72 * i))
+	_begin_waiting(side, 1.4, "Freistoß!")
+
+
+func _setup_penalty(side: String) -> void:
+	var sign_x := game.attack_sign(side)
+	var spot := Vector3(sign_x * (game.pitch.pitch_length * 0.5 - PENALTY_DISTANCE), 0.25, 0.0)
+	game._setup_set_piece(GameManager.MatchState.PENALTY, side, spot)
+	var taker: Player = null
+	for p in game.players_of(side):
+		if p.role != "GK" and (taker == null or p.attr_shot_power > taker.attr_shot_power):
+			taker = p
+	game.set_piece_taker = taker
+	# Everybody else waits outside the box.
+	var row := 0
+	for p in game.home_players + game.away_players:
+		if p == taker or p.role == "GK":
+			continue
+		if p.global_position.x * sign_x > 16.0:
+			_place(p, Vector3(sign_x * (16.3 - (row % 2) * 1.2), 0.02, -10.0 + row * 1.5))
+			row += 1
+	_place_taker(taker, spot, Vector3(sign_x, 0.0, 0.0))
+	var keeper := game.keeper_of(_other(side))
+	if keeper != null:
+		_place(keeper, Vector3(sign_x * 29.55, 0.02, 0.0))
+		keeper.facing_direction = Vector3(-sign_x, 0.0, 0.0)
+		keeper.rotation.y = atan2(sign_x, 0.0)
+	_begin_waiting(side, 1.8, "ELFMETER!")
+
+
+func _begin_waiting(side: String, ai_seconds: float, title: String) -> void:
+	awaiting_kick = game.net.hosting_match() if side == "Away" else game.active_player != null and game.active_player.is_human_controlled
+	game.set_piece_timer = 9.0 if awaiting_kick else ai_seconds
+	if awaiting_kick and side == "Away":
+		game.set_away_human_player(game.set_piece_taker)
+		game.show_banner(title, "Ecke wählen und schießen oder passen", Color.TRANSPARENT)
+	elif awaiting_kick:
+		game.set_active_human_player(game.set_piece_taker)
+		game.show_banner(title, "Ecke mit Stick wählen · [B] Schuss · [A] Pass" if game.controller_prompt else "Ecke mit W/S wählen · [R] Schuss · [E] Pass", Color.TRANSPARENT)
+
+
+func _place_taker(p: Player, spot: Vector3, direction: Vector3) -> void:
+	_place(p, spot - direction * 0.8)
+	p.facing_direction = direction
+	p.rotation.y = atan2(-direction.x, -direction.z)
+
+
+func _place(p: Player, point: Vector3) -> void:
+	p.global_position = Vector3(clampf(point.x, -29.6, 29.6), 0.02, clampf(point.z, -19.5, 19.5))
+	p.velocity = Vector3.ZERO
+
+
+func tick_kick(delta: float) -> void:
+	referee.follow(game.ball.global_position, delta)
+	game.set_piece_timer -= delta
+	if game.set_piece_timer <= 0.0:
+		take_kick("shoot" if awaiting_kick or _ai_wants_to_shoot() else "pass")
+
+
+func _ai_wants_to_shoot() -> bool:
+	if game.match_state == GameManager.MatchState.PENALTY:
+		return true
+	var goal := Vector3(game.attack_sign(game.set_piece_team) * 30.0, 0.0, 0.0)
+	return game.ball.global_position.distance_to(goal) < 20.0 and absf(game.ball.global_position.z) < 12.0 and randf() < 0.7
+
+
+func take_kick(kind: String) -> void:
+	var taker := game.set_piece_taker
+	var penalty := game.match_state == GameManager.MatchState.PENALTY
+	var human := awaiting_kick
+	awaiting_kick = false
+	game.hide_banner()
+	game.goal_reset_cooldown = 0.0
+	game.ball.restart_touch_lock = 0.0
+	game.ball.take_control(taker)
+	game.audio.play_whistle()
+	game._transition_to_state(GameManager.MatchState.PLAYING)
+	if kind == "shoot":
+		var goal := Vector3(game.attack_sign(taker.team_side) * 29.2, 0.0, 0.0)
+		if human:
+			taker.perform_shoot(Vector3.ZERO, 0.9 if penalty else 2.4)
+		elif penalty:
+			taker.ai_shoot(goal, 1.2)
+		else:
+			var aim := Vector3(goal.x, 0.0, randf_range(1.2, 3.1) * (1.0 if randf() < 0.5 else -1.0))
+			taker.perform_shoot(aim - taker.global_position, randf_range(2.1, 2.6), 1.0)
+	elif not taker.perform_pass():
+		taker.perform_pass(taker.facing_direction, 10.0)
+	taker.ai_decision_cooldown = 0.8
+
+
+func _other(side: String) -> String:
+	return "Away" if side == "Home" else "Home"
+
+
+# ------------------------------------------------------------------ half-time
+
+func begin_half_time() -> void:
+	half_time_menu_shown = false
+	_walk_time = 0.0
+	_walkers.clear()
+	for p in game.home_players + game.away_players:
+		var lane := (-0.95 if p.team_side == "Home" else 0.95)
+		var front := Vector3(lane, 0.02, -19.5)
+		_walkers.append({"player": p, "path": [front, Vector3(lane, 0.02, -27.5)], "speed": randf_range(2.9, 3.7)})
+	referee.hide()
+
+
+# Players jog into the tunnel, then the coach menu opens.
+func tick_half_time(delta: float) -> void:
+	if half_time_menu_shown:
+		game.start_second_half() # Reached only when the menu has been closed
+		return
+	_walk_time += delta
+	var walking := false
+	for walker in _walkers:
+		var p: Player = walker.player
+		var path: Array = walker.path
+		if path.is_empty():
+			p.visible = false
+			continue
+		walking = true
+		var gap: Vector3 = path[0] - p.global_position
+		gap.y = 0.0
+		if gap.length() < 0.35:
+			path.remove_at(0)
+			continue
+		p.global_position += gap.normalized() * float(walker.speed) * delta
+		p.rotation.y = rotate_toward(p.rotation.y, atan2(-gap.x, -gap.z), delta * 6.0)
+		p.visual.update_animation(delta, walker.speed)
+	var t := smoothstep(0.0, 9.0, _walk_time)
+	game.camera.fov = 48.0
+	game.camera.global_position = Vector3(lerpf(-9.0, -3.0, t), lerpf(8.0, 4.0, t), lerpf(9.0, -6.0, t))
+	game.camera.look_at(Vector3(0.0, 1.5, -21.0))
+	if not walking or _walk_time > 13.0:
+		show_half_time_menu()
+
+
+func show_half_time_menu() -> void:
+	half_time_menu_shown = true
+	for p in game.home_players + game.away_players:
+		p.visible = true
+	referee.show()
+	ai_coach()
+	game.hide_banner()
+	var title := "HALBZEIT  %s %d : %d %s" % [game.home_team_data.short_name, game.score_home, game.score_away, game.away_team_data.short_name]
+	game.net.open_guest_coach(title)
+	game.open_coach_menu(title)
+
+
+# ------------------------------------------------------------------ career
+
+# Red cards mean one match off, injuries one to three.
+func apply_career_consequences() -> void:
+	for data in sent_off:
+		data.matches_out = 1
+		data.out_reason = "Gesperrt"
+	for data in injured:
+		data.matches_out = randi_range(1, 3)
+		data.out_reason = "Verletzt"

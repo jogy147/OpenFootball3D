@@ -4,6 +4,9 @@ class_name MatchAudio
 ##   einlaufmusik, jubel1..jubel4 (1 = tap-in, 4 = wonder goal), kulisse, raunen, pfiff
 ## as .mp3, .ogg or .wav. Every file is measured once and brought to the same loudness.
 
+# For the guest of a network match, who hears the same
+signal sound_played(kind: String, value: int, home: bool)
+
 const FOLDER := "res://assets/audio/"
 const BUS := "Stadion"
 # Wanted loudness (RMS of the loud parts, dBFS) after levelling
@@ -125,6 +128,7 @@ func _process(delta: float) -> void:
 
 
 func play_anthem() -> void:
+	sound_played.emit("anthem", 0, true)
 	if not music_enabled:
 		return
 	var stream := _sound("einlaufmusik", "standard_fanfare")
@@ -138,6 +142,7 @@ func play_anthem() -> void:
 
 
 func stop_anthem(seconds: float = 1.6) -> void:
+	sound_played.emit("anthem_stop", 0, true)
 	if not _music.playing:
 		return
 	if _fade != null:
@@ -149,6 +154,7 @@ func stop_anthem(seconds: float = 1.6) -> void:
 
 # level 0..3, see GameManager.rate_goal()
 func play_cheer(level: int, home_scored: bool) -> void:
+	sound_played.emit("cheer", level, home_scored)
 	if not effects_enabled:
 		return
 	var stream := _sound("jubel%d" % (level + 1), "standard_jubel")
@@ -163,6 +169,7 @@ func play_cheer(level: int, home_scored: bool) -> void:
 
 # Save or near miss
 func play_gasp() -> void:
+	sound_played.emit("gasp", 0, true)
 	var now := Time.get_ticks_msec()
 	if not effects_enabled or _gasp.stream == null or now - _last_gasp < 1800:
 		return
@@ -172,6 +179,7 @@ func play_gasp() -> void:
 
 
 func play_whistle(times: int = 1) -> void:
+	sound_played.emit("whistle", times, true)
 	if not effects_enabled or _whistle.stream == null:
 		return
 	_whistle.volume_db = gain_for(_whistle.stream, LEVEL.whistle)

@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="OpenFootball3D"
-config/description="3D-Fußballspiel mit Karrieremodus (Version 1.7 - Torwartparaden, Fankurve, Choreo und Einlaufen)"
-config/version="1.7.0"
+config/description="3D-Fußballspiel mit Karrieremodus (Version 1.8 - Halbzeit, Trainer, Karten und Elfmeter)"
+config/version="1.8.0"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="OpenFootball3D"
 run/main_scene="res://scenes/main.tscn"

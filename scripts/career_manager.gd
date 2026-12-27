@@ -231,11 +231,37 @@ func record_user_match_and_simulate_rest(user_home_goals: int, user_away_goals: 
 
 		results_summary.append("%s %d : %d %s" % [h_club.short_name, hg, ag, a_club.short_name])
 
+	# One more matchday served by everybody who is injured or suspended
+	for club in clubs:
+		for p in club.squad:
+			if p.matches_out > 0:
+				p.matches_out -= 1
+
 	current_matchday += 1
 	training_sessions_left = 2
 	save_career(DEFAULT_SAVE_PATH)
 	career_updated.emit()
 	return results_summary
+
+
+# Injured and suspended starters make room for the best available substitute.
+func replace_unavailable(club: TeamData) -> Array[String]:
+	var changes: Array[String] = []
+	for i in range(mini(11, club.squad.size())):
+		var starter := club.squad[i]
+		if starter.matches_out <= 0:
+			continue
+		var best := -1
+		for j in range(11, club.squad.size()):
+			var candidate := club.squad[j]
+			if candidate.matches_out > 0 or (candidate.role == "GK") != (i == 0):
+				continue
+			if best < 0 or (candidate.role == starter.role and club.squad[best].role != starter.role):
+				best = j
+		if best >= 0:
+			club.swap_lineup_players(i, best)
+			changes.append("%s für %s (%s)" % [club.squad[i].player_name, starter.player_name, starter.out_reason])
+	return changes
 
 
 func start_new_season() -> String:

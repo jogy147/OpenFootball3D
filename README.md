@@ -62,6 +62,7 @@ sudo apt remove openfootball3d
 | **`C`** | Kontrollierter Sprung / Kopfball-Sprung (mit Doppelsprung-Sperre) |
 | **`Tab`** | Spielerwechsel zum **ballnächsten** geeigneten Feldspieler |
 | **`Q`** | Spielerwechsel zum **nächsten geeigneten** Mitspieler (Rotation) |
+| **`T`** | Trainer: auswechseln, Formation, Taktik |
 | **`ESC`** oder **`M`** | Hauptmenü / Karrieremodus / Einstellungen öffnen & schließen |
 
 ---
@@ -226,6 +227,21 @@ dynamisches Stadion-Scoreboard, zusätzliche Torwart-Aktionslogik,
 Sound, Performanceoptimierung. Laufanimationen sind aktuell per
 Geschwindigkeit geschaltet (kurze Überblendung), keine AnimationTree-
 BlendSpace-Implementation.
+
+## Version 1.8 – Halbzeit, Trainer, Karten und Netzwerkspiel
+
+- **Halbzeit:** Die Spieler gehen in die Kabine, das Trainermenü öffnet sich, danach werden die Seiten getauscht.
+- **Trainer:** mit `T` oder dem rechten Stick (drücken) jederzeit im Spiel. Fünf Wechsel, Formation und Taktik. Müde Spieler werden langsamer, Verletzte sollten raus.
+- **Regeln:** Fouls, Gelbe und Rote Karten, Gelb-Rot, Freistöße mit Mauer, Elfmeter und Verletzungen. In der Karriere folgen Sperren und Ausfälle. Abschaltbar in den Einstellungen.
+- **Freistoß und Elfmeter:** Ecke mit W/S oder linkem Stick wählen, `R`/B schießt, `E`/A passt.
+- **Zu zweit im Netzwerk:** Jeder an seinem Computer, beide mit derselben Version. Der Gastgeber spielt Heim, der Gast Auswärts.
+  1. Gastgeber: *Zu zweit spielen (Netzwerk)* → *Spiel eröffnen*. Die eigene Adresse wird angezeigt.
+  2. Gast: dasselbe Menü öffnen. Das Spiel wird im Heimnetz meist gefunden, sonst Adresse eintippen, dann *Beitreten*.
+  3. Gastgeber: Teams wählen und *Anpfiff!*
+  - Nur für das eigene Heimnetz gedacht. Firewall: UDP-Port 24555 beim Gastgeber, UDP-Port 24556 beim Gast für die automatische Suche.
+  - Öffnet einer das Menü, pausiert das Spiel für beide. Geht der Gast, spielt der Computer weiter. Die Torwiederholung entfällt im Netzwerkspiel.
+
+Tests: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v18.gd` und `GODOT_BIN=godot tests/verify_network.sh`
 
 ## Version 1.7 – Torwart, Fankurve und Einlaufen
 

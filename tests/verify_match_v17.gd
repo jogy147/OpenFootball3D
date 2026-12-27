@@ -34,6 +34,8 @@ func run() -> void:
 	root.add_child(game)
 	await physics_frame
 	game.career_menu.visible = false
+	game.half_time_break_enabled = false # Half-time has its own test (1.8)
+	game.events.fouls_enabled = false
 
 	await test_walk_out()
 	await test_goalkeeper()
