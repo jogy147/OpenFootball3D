@@ -1,11 +1,11 @@
-# OpenFootball3D 2.1 – Linux & Windows
+# OpenFootball3D 2.4 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **2.1.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.4.0** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
 **[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
-Der Quellcode hier entspricht der Version 2.1. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
+Der Quellcode hier entspricht der Version 2.4. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
 
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
@@ -237,7 +237,7 @@ BlendSpace-Implementation.
 - **Tabelle & Spielplan:** im Hauptmenü, in der Vorbereitung und nach jedem Ligaspiel.
 - **Stadien:** Jeder Verein hat ein eigenes mit anderer Größe, Farbe, Tageszeit und Umgebung. In den Einstellungen lässt sich auch eine feste Größe wählen (kleiner = schneller).
 - **Einlaufen:** Drohnenflug über das Stadion bis zur Aufstellung beider Teams.
-- **Internetspiel:** Einer eröffnet und bekommt einen Code, der andere tippt ihn ein. Beide wählen ihre Mannschaft selbst. Dafür muss ein Vermittlungsserver erreichbar sein (Ordner `server/`), Spieler müssen nichts am Router einstellen. Das Heimnetz-Spiel geht weiterhin ohne Server.
+- **Internetspiel:** Einer eröffnet und bekommt einen Code, der andere tippt ihn ein. Beide wählen ihre Mannschaft selbst. Dafür muss ein Vermittlungsserver erreichbar sein (Ordner `server/`, siehe `server/ANLEITUNG.md`), Spieler müssen nichts am Router einstellen. Das Heimnetz-Spiel geht weiterhin ohne Server.
 
 ### Vermittlungsserver einrichten
 
@@ -315,3 +315,39 @@ Test: `godot --headless --fixed-fps 60 --path . -s res://tests/verify_match_v17.
 - **Begrüßung:** Der Kommentator beginnt schon beim Flug über das Stadion, passend zu Liga, Pokal, Finale oder Freundschaftsspiel. Er stellt beide Vereine vor und erzählt eine kleine (erfundene) Geschichte. Im Rückspiel nennt er den tatsächlichen Ausgang des Hinspiels. Mit Leertaste, Enter oder A/B/Start überspringbar.
 - **Neue Stimme:** 172 Sätze mit Gefühl, erzeugt mit ElevenLabs (KI-Stimme). Musik und Jubel werden leiser, solange er spricht.
 - **Behoben:** Manche Rückspiele fanden im selben Stadion wie das Hinspiel statt.
+
+## Version 2.2 – Torwart spielen, 16 eigene Stadien, Menümusik
+
+- **Torwart:** Hat er den Ball, steuerst du ihn sofort. `E` Abwurf (genau, bis 25 m), `R` Abschlag (hoch, bis 50 m), `X` Dropkick (flach und fest, bis 38 m), `F` Ball ablegen und mit dem Fuß weiterspielen. Halten bestimmt die Weite, Linie und Kreis zeigen das Ziel. Controller: A, B, LT + B, X. Nach zehn Sekunden muss der Ball weg, Rückpässe darf er nicht aufnehmen. Auch den Abstoß führst du selbst aus.
+- **Stadien:** Jeder der 16 Vereine hat ein eigenes Gebäude und eine eigene Umgebung mit Wahrzeichen, dazu kommt ein Finalstadion. Die Entwürfe greifen den Charakter der Städte auf, sind aber keine Nachbauten echter Stadien. Gebaut werden sie in `scripts/stadium_builder.gd`.
+- **Musik im Menü:** abschaltbar über „Musik“ in den Einstellungen. Eigene Musik: `assets/audio/menuemusik.mp3`.
+
+## Version 2.3 – Zu zweit an einem PC, Fernsehanzeige, Einführung
+
+- **Fernsehanzeige:** Vereinskürzel, Spielstand und Uhr, Karte mit allen Spielern, Name und Kraft deines Spielers. `F1` zeigt die Tasten.
+- **Einwurf:** Du wirfst selbst. Richtung mit der Laufsteuerung, Pass-Taste flach, Schuss-Taste weit und hoch, halten = weiter. Nach zehn Sekunden wird automatisch geworfen.
+- **Zu zweit an diesem PC:** gegeneinander oder in einer Mannschaft. Mit zwei Controllern hat jeder einen, mit einem spielt Spieler 1 auf der Tastatur, ohne Controller teilen sich beide die Tastatur (Spieler 2: Pfeiltasten laufen, `Enter` Sprint, `,` Pass, `.` Schuss, `M` angeschnitten, `N` Lupfer, `-` Zweikampf, `H` Kopfball, `B` Wechsel).
+- **Tasten ändern:** Einstellungen → „Tasten und Controller ändern“. Für beide Tastaturspieler und den Controller, mit Zurücksetzen.
+- **Einführung:** acht kurze Übungen vom Laufen bis zum Abwurf des Torwarts.
+- **Torjägerliste:** für beide Ligen unter „Tabelle & Spielplan“, dazu der Torschützenkönig im Saisonrückblick.
+- **Kommentator nennt Namen:** 250 Spielernamen beim Tor, bei Chancen und Paraden (`assets/audio/namen/`, KI-Stimme von ElevenLabs).
+- **Fangesänge:** ein eigener für jeden Verein (`assets/audio/fans/`), dazu Klatschen. Lautstärke über „Lautstärke der Fans“.
+- **Vermittlungsserver:** Anleitung für Debian 12 und Prüfprogramm im Ordner `server/`.
+- **Behoben:** Ein neues Spiel mitten im Torjubel oder Einlaufen ließ den Ball eingefroren zurück.
+
+Test: `verify_match_v23.gd`
+
+## Version 2.4 – Spieler entwickeln sich
+
+- **Junge werden besser:** bis etwa 24, mit viel Spielzeit schneller. Jeder hat eine Obergrenze, im Kader steht zum Beispiel „68 (bis 81)“.
+- **Alte lassen nach:** ab 31 zuerst Tempo und Ausdauer. Zwischen 33 und 37 hören Feldspieler auf, Torhüter vier Jahre später.
+- **Talente kommen nach:** Für jeden, der aufhört, rückt jemand aus der Jugend nach. Dein Verein bekommt jeden Sommer ein weiteres Talent (Kader höchstens 18), selten ist ein Riesentalent dabei.
+- **Kader-News:** nach jedem Saisonwechsel und unter „Tabelle & Spielplan“: wer besser wurde, wer aufhört, wer neu ist.
+- **Transfermarkt:** wechselt jeden Sommer einen Teil der Angebote.
+- **Namen:** 310 aufgenommene Nachnamen. Hört ein Spieler auf, pausiert sein Name einige Jahre und kommt dann mit einem neuen Spieler wieder.
+- Karrieren aus 2.3 laufen weiter. Einmalig werden die Altersangaben neu verteilt, die Stärken bleiben.
+- **Marktwerte:** Spitzenspieler kosten jetzt deutlich mehr, junge Talente zusätzlich.
+- **Internetspiel ohne Einrichten:** Der Vermittlungsserver ist fest eingetragen, eine andere Adresse lässt sich weiter eintippen.
+- **Vermittlungsserver als Paket für Debian 12:** `packaging/build_server_deb.sh`, Anleitung in `server/ANLEITUNG.md`.
+
+Test: `verify_match_v24.gd`

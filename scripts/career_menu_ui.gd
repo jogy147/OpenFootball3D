@@ -4,6 +4,7 @@ class_name CareerMenuUI
 signal start_match_requested()
 signal quick_sim_match_requested()
 signal friendly_match_requested(home_idx: int, away_idx: int, at_home: bool)
+signal keys_changed()
 signal match_duration_changed(minutes: int)
 signal goal_replay_changed(enabled: bool)
 signal pre_match_changed(enabled: bool)
@@ -19,7 +20,7 @@ signal training_requested(mode: String)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
-enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE, TRAINING, STATS }
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE, TRAINING, STATS, KEYS }
 
 var career: CareerManager = null
 var current_tab: ScreenTab = ScreenTab.MAIN_MENU
@@ -48,6 +49,14 @@ var stats_panel: Control
 var stats_view: StatsView
 var stats_next: ScreenTab = ScreenTab.MAIN_MENU
 var coach_stats: StatsView
+var keys := Bindings.new()      # Shared with the match
+var keys_panel: Control
+var keys_cells := {}            # "column/action" -> Button
+var keys_status: Label
+var _capture := []              # [column, action] while waiting for a key
+var couch_mode := 0             # For the next match: 1 against, 2 with each other at this computer
+var tutorial_done := false
+var btn_intro: Button
 var career_loaded := false      # The saved career has been read or a new one started
 var net: NetGame = null
 var network_status: Label
@@ -124,6 +133,9 @@ func show_tab(tab: ScreenTab) -> void:
 		training_panel.visible = (tab == ScreenTab.TRAINING)
 	if stats_panel != null:
 		stats_panel.visible = (tab == ScreenTab.STATS)
+	if keys_panel != null:
+		keys_panel.visible = (tab == ScreenTab.KEYS)
+		_stop_capture()
 	_refresh_ui()
 
 
@@ -147,6 +159,7 @@ func _build_ui() -> void:
 	_build_table_panel()
 	_build_training_panel()
 	_build_stats_panel()
+	_build_keys_panel()
 	preparation = MatchPreparation.new()
 	add_child(preparation)
 	preparation.kick_off.connect(_on_preparation_done)
@@ -190,7 +203,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 2.1"
+	title.text = "OPENFOOTBALL 3D – VERSION 2.4"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -238,19 +251,14 @@ func _build_main_menu_panel() -> void:
 	)
 	vbox.add_child(btn_continue_career)
 
-	var btn_network := Button.new()
-	btn_network.name = "BtnNetwork"
-	btn_network.text = "Zu zweit spielen (Internet oder Heimnetz)"
-	btn_network.custom_minimum_size = Vector2(0, 42)
-	btn_network.pressed.connect(func() -> void: show_tab(ScreenTab.NETWORK))
-	vbox.add_child(btn_network)
-
-	var btn_training := Button.new()
-	btn_training.name = "BtnTraining"
-	btn_training.text = "Trainingsplatz"
-	btn_training.custom_minimum_size = Vector2(0, 42)
-	btn_training.pressed.connect(func() -> void: show_tab(ScreenTab.TRAINING))
-	vbox.add_child(btn_training)
+	var together := _menu_row(vbox)
+	_menu_button(together, "BtnCouch", "Zu zweit an diesem PC", func() -> void: open_preparation("couch"))
+	_menu_button(together, "BtnNetwork", "Zu zweit übers Netz", func() -> void: show_tab(ScreenTab.NETWORK))
+	var learning := _menu_row(vbox)
+	btn_intro = _menu_button(learning, "BtnIntro", "Einführung", func() -> void: training_requested.emit("einfuehrung"))
+	btn_intro.modulate = Color(1.0, 0.88, 0.35)
+	btn_intro.text = "Neu hier? Einführung"
+	_menu_button(learning, "BtnTraining", "Trainingsplatz", func() -> void: show_tab(ScreenTab.TRAINING))
 
 	var btn_table := Button.new()
 	btn_table.name = "BtnTable"
@@ -283,6 +291,133 @@ func _build_main_menu_panel() -> void:
 		get_tree().quit()
 	)
 	vbox.add_child(btn_quit)
+
+
+func _menu_row(parent: Container) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	return row
+
+
+func _menu_button(parent: Container, node_name: String, text: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 42)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+
+func set_tutorial_done() -> void:
+	tutorial_done = true
+	_show_tutorial_done()
+	save_settings()
+
+
+func _show_tutorial_done() -> void:
+	btn_intro.text = "Einführung" if tutorial_done else "Neu hier? Einführung"
+	btn_intro.modulate = Color.WHITE if tutorial_done else Color(1.0, 0.88, 0.35)
+
+
+# ------------------------------------------------------------------ keys
+
+const KEY_COLUMNS := ["Tastatur", "Spieler 2 (Tastatur)", "Controller"]
+
+
+func _build_keys_panel() -> void:
+	var made := _screen("KeysPanel", 860)
+	keys_panel = made[0]
+	var rows: VBoxContainer = made[1]
+	rows.add_theme_constant_override("separation", 8)
+	var title := Label.new()
+	title.text = "TASTEN ÄNDERN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	rows.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 3)
+	rows.add_child(grid)
+	for text: String in [""] + KEY_COLUMNS:
+		var head := Label.new()
+		head.text = text
+		head.modulate = Color(0.65, 0.78, 0.95)
+		grid.add_child(head)
+	for entry: Array in Bindings.ACTIONS:
+		var label := Label.new()
+		label.text = entry[1]
+		label.custom_minimum_size = Vector2(190, 0)
+		grid.add_child(label)
+		for column in 3:
+			var action: String = entry[0]
+			var fixed := column == 2 and not Bindings.PAD.has(action) or column == 1 and action in ["next", "coach"]
+			var cell := Button.new()
+			cell.custom_minimum_size = Vector2(200, 31)
+			cell.disabled = fixed
+			cell.pressed.connect(func() -> void: _start_capture(column, action))
+			grid.add_child(cell)
+			keys_cells["%d/%s" % [column, action]] = cell
+	keys_status = Label.new()
+	keys_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	keys_status.modulate = Color(0.85, 0.96, 0.75)
+	rows.add_child(keys_status)
+	var buttons := _menu_row(rows)
+	_menu_button(buttons, "BtnKeysReset", "Alles auf Standard", func() -> void:
+		keys.reset()
+		_keys_were_changed())
+	_menu_button(buttons, "BtnKeysBack", "Zurück", func() -> void: show_tab(ScreenTab.SETTINGS))
+
+
+func _start_capture(column: int, action: String) -> void:
+	_stop_capture()
+	_capture = [column, action]
+	keys_cells["%d/%s" % _capture].text = "…"
+	keys_status.text = "Jetzt die neue Taste am Controller drücken (Start bricht ab)" if column == 2 else "Jetzt die neue Taste drücken ([Esc] bricht ab)"
+
+
+func _stop_capture() -> void:
+	_capture = []
+	keys_status.text = "Feld anklicken, dann die neue Taste drücken. Der rechte Trigger (RT) sprintet immer, LT schneidet an."
+	for id: String in keys_cells:
+		var column := int(id.get_slice("/", 0))
+		var action := id.get_slice("/", 1)
+		keys_cells[id].text = keys.button_name(action) if column == 2 else keys.key_name(action, column)
+
+
+func _keys_were_changed() -> void:
+	_stop_capture()
+	keys_changed.emit()
+	save_settings()
+
+
+# The menu sees the event before the match does.
+func _input(event: InputEvent) -> void:
+	if _capture.is_empty() or not visible:
+		return
+	var column: int = _capture[0]
+	if event is InputEventKey and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if event.keycode == KEY_ESCAPE or column == 2:
+			_stop_capture()
+		elif event.keycode in [KEY_F1, KEY_META, KEY_NONE]:
+			keys_status.text = "Diese Taste geht nicht. Bitte eine andere drücken."
+		else:
+			keys.set_key(column, _capture[1], event.keycode)
+			_keys_were_changed()
+	elif event is InputEventJoypadButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		var button: int = event.button_index
+		if column != 2 or button == JOY_BUTTON_START:
+			_stop_capture()
+		elif button in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			keys_status.text = "Das Steuerkreuz bewegt den Spieler. Bitte eine andere Taste drücken."
+		else:
+			keys.set_button(_capture[1], button)
+			_keys_were_changed()
 
 
 func _build_settings_panel() -> void:
@@ -438,6 +573,7 @@ func _build_settings_panel() -> void:
 		asset_quality_changed.emit(art_lod,art_stadium)
 	)
 	vbox.add_child(stadium)
+	_menu_button(sides[1], "BtnKeys", "Tasten und Controller ändern …", func() -> void: show_tab(ScreenTab.KEYS))
 	var btn_back := Button.new()
 	btn_back.text = "Zurück zum Hauptmenü"
 	btn_back.custom_minimum_size = Vector2(0, 40)
@@ -481,7 +617,9 @@ func save_settings() -> void:
 		var control: BaseButton = setting_controls[key]
 		config.set_value("settings", key, control.selected if control is OptionButton else control.button_pressed)
 	if net != null:
-		config.set_value("network", "relay", net.relay_server)
+		config.set_value("network", "relay", "" if net.relay_server == NetGame.RELAY_DEFAULT else net.relay_server) # A new default must not be hidden by the old one
+	config.set_value("intro", "done", tutorial_done)
+	keys.store(config)
 	if config.save(SETTINGS_PATH) != OK:
 		push_warning("Einstellungen konnten nicht gespeichert werden: " + SETTINGS_PATH)
 
@@ -490,6 +628,10 @@ func load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
 		return
+	tutorial_done = config.get_value("intro", "done", false) == true
+	_show_tutorial_done()
+	keys.restore(config)
+	keys_changed.emit()
 	var relay := str(config.get_value("network", "relay", ""))
 	if relay != "" and net != null:
 		net.relay_server = relay
@@ -632,6 +774,7 @@ func _on_preparation_done(mode: String, club: int, opponent: int, at_home: bool)
 		show_tab(ScreenTab.NETWORK)
 		return
 	visible = false
+	couch_mode = preparation.couch_select.selected + 1 if mode == "couch" else 0
 	if mode == "career":
 		start_match_requested.emit()
 	else:
@@ -652,7 +795,7 @@ func _build_table_panel() -> void:
 	var views := HBoxContainer.new()
 	views.add_theme_constant_override("separation", 12)
 	rows.add_child(views)
-	for entry in [["1. Liga", 1], ["2. Liga", 2], ["Pokal", 3]]:
+	for entry in [["1. Liga", 1], ["2. Liga", 2], ["Pokal", 3], ["Torjäger", 4], ["Kader-News", 5]]:
 		var choose := Button.new()
 		choose.name = "View%d" % entry[1]
 		choose.text = entry[0]
@@ -939,7 +1082,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v2.1 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v2.4 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -965,6 +1108,8 @@ func _build_career_hub_panel() -> void:
 	btn_play.pressed.connect(func() -> void:
 		if career.is_season_over():
 			status_label.text = career.start_new_season()
+			league_table.view = 5
+			show_tab(ScreenTab.TABLE)
 		else:
 			open_preparation("career"))
 	top_bar.add_child(btn_play)
@@ -1065,6 +1210,7 @@ func _build_career_hub_panel() -> void:
 	squad_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	squad_list.item_selected.connect(func(idx: int) -> void:
 		selected_squad_index = idx
+		status_label.text = _details(career.get_user_club().squad[idx])
 	)
 	col_squad.add_child(squad_list)
 
@@ -1122,6 +1268,7 @@ func _build_career_hub_panel() -> void:
 	col_market.add_child(lbl_market)
 
 	market_list = ItemList.new()
+	market_list.item_selected.connect(func(idx: int) -> void: status_label.text = _details(career.transfer_market[idx]))
 	market_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col_market.add_child(market_list)
 
@@ -1197,7 +1344,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v2.1 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v2.4 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
@@ -1243,14 +1390,17 @@ func _refresh_ui() -> void:
 	squad_list.clear()
 	for i in range(club.squad.size()):
 		var p := club.squad[i]
-		var slot_tag := "START-11" if i < 11 else "BANK    "
+		var entry := "#%02d %s  %s · %d J. · %s · %s Mio" % [p.shirt_number, p.role, p.player_name, p.age, _rating_text(p), _millions(p.market_value)]
+		if i >= 11:
+			entry = "Bank  " + entry
 		if p.matches_out > 0:
-			slot_tag = "%s %d Sp." % [p.out_reason.to_upper(), p.matches_out]
-		var entry := "[%s] #%02d (%s) %-14s | OVR %d | ★ %s | %.2fM | %dJ." % [
-			slot_tag, p.shirt_number, p.role, p.player_name,
-			p.get_overall_rating(), Talents.title(p.talent), float(p.market_value) / 1000000.0, p.contract_years
-		]
+			entry += " · %s, %d Sp." % [p.out_reason, p.matches_out]
 		squad_list.add_item(entry)
+		squad_list.set_item_tooltip(i, _details(p))
+		if p.matches_out > 0:
+			squad_list.set_item_custom_fg_color(i, Color(1.0, 0.55, 0.45))
+		elif i >= 11:
+			squad_list.set_item_custom_fg_color(i, Color(0.62, 0.70, 0.80))
 	if selected_squad_index >= 0 and selected_squad_index < squad_list.item_count:
 		squad_list.select(selected_squad_index)
 
@@ -1258,13 +1408,27 @@ func _refresh_ui() -> void:
 	market_list.clear()
 	for i in range(career.transfer_market.size()):
 		var tp := career.transfer_market[i]
-		var m_entry := "[%s] %-15s | OVR %d | ★ %s | %.2f Mio EUR (%dk)" % [
-			tp.role, tp.player_name, tp.get_overall_rating(), Talents.title(tp.talent),
-			float(tp.market_value) / 1000000.0, int(tp.wage / 1000)
-		]
-		market_list.add_item(m_entry)
+		market_list.add_item("%s  %s · %d J. · %s · %s Mio" % [tp.role, tp.player_name, tp.age, _rating_text(tp, false), _millions(tp.market_value)])
+		market_list.set_item_tooltip(i, _details(tp))
 	if market_list.item_count > 0:
 		market_list.select(0)
+
+
+static func _millions(value: int) -> String:
+	return ("%.1f" % (value / 1000000.0)).replace(".", ",")
+
+
+func _details(p: PlayerData) -> String:
+	return "%s, %d Jahre: %s (%s). Tempo %d, Ausdauer %d, Schuss %d, Pass %d, Ballkontrolle %d. Gehalt %dk, Vertrag %d Jahre." % [p.player_name, p.age,
+		Talents.title(p.talent), Talents.text(p.talent), roundi(p.speed), roundi(p.stamina), roundi(p.shot_power), roundi(p.pass_accuracy), roundi(p.ball_control), p.wage / 1000, p.contract_years]
+
+
+# "74 (bis 88)" for the young, an arrow for what the last summer changed
+func _rating_text(p: PlayerData, with_trend: bool = true) -> String:
+	var text := str(p.get_overall_rating())
+	if Generations.football_age(p) <= 23 and roundi(p.potential) > p.get_overall_rating():
+		text += " (bis %d)" % roundi(p.potential)
+	return text + ("" if p.trend == 0 or not with_trend else (" ▲%d" if p.trend > 0 else " ▼%d") % absi(p.trend))
 
 
 # Linear focus order works across all dynamically generated career screens.

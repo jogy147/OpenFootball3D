@@ -1,3 +1,30 @@
+openfootball3d (2.4.0-1) unstable; urgency=medium
+
+  * Players improve, age and retire, talents come up every summer
+  * News about the squad, age and potential in the squad list
+  * 310 recorded surnames, used again after a few seasons
+  * Relay server as a Debian package of its own
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 21:50:00 +0100
+
+openfootball3d (2.3.0-1) unstable; urgency=medium
+
+  * Two players at one computer, against or with each other
+  * Television graphics with a map of all players
+  * Throw-ins taken by the player, own keys, introduction, top scorers
+  * Commentator calls players by name, chants for every club
+  * New match during a goal celebration no longer leaves the ball frozen
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 21:20:00 +0100
+
+openfootball3d (2.2.0-1) unstable; urgency=medium
+
+  * The keeper can be played: throw, punt, drop-kick, put the ball down
+  * Sixteen different stadiums with their own surroundings
+  * Music in the menu
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 19:58:50 +0100
+
 openfootball3d (2.1.0-1) unstable; urgency=medium
 
   * Commentator greets during the flight over the stadium and tells a story

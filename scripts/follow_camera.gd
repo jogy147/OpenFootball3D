@@ -13,6 +13,8 @@ class_name FollowCamera
 var offset: Vector3 = Vector3(0.0, 14.5, 19.5)
 var target: Node3D = null
 var ball_target: Node3D = null
+var ahead := Vector3.ZERO         # Extra look towards a target, for the keeper
+var _ahead := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -50,6 +52,11 @@ func _physics_process(delta: float) -> void:
 		0.0,
 		clampf(focus_pos.z * 0.55, -max_z_pan, max_z_pan)
 	)
+
+	_ahead = _ahead.lerp(ahead, clampf(3.0 * delta, 0.0, 1.0))
+	clamped_focus.x = clampf(clamped_focus.x + _ahead.x, -max_x_pan, max_x_pan)
+	clamped_focus.z = clampf(clamped_focus.z + _ahead.z * 0.5, -max_z_pan, max_z_pan)
+	dynamic_zoom *= 1.0 + minf(_ahead.length() * 0.018, 0.4)
 
 	var desired_position := clamped_focus + base_offset * dynamic_zoom
 	global_position = global_position.lerp(desired_position, clampf(smooth_speed * delta, 0.0, 1.0))

@@ -40,6 +40,8 @@ var schedule: Array = [] # Array of Matchday Arrays: {"home": idx, "away": idx, 
 var transfer_market: Array[PlayerData] = []
 var training_sessions_left: int = 2
 
+var resting_names := {}                # Surname of a retired player -> {year, first}
+var season_news := {}                  # What happened to the squads in the last summer
 var migrated := false                  # An old save has just been converted
 var youth_academy_prospects: Array[PlayerData] = []
 var scouting_reports: Array[Dictionary] = []
@@ -62,6 +64,8 @@ func start_new_career(selected_club_idx: int = 0) -> void:
 	season_year = 2026
 	season_report.clear()
 	honours.clear()
+	resting_names.clear()
+	season_news.clear()
 	training_sessions_left = 2
 	career_updated.emit()
 
@@ -92,6 +96,9 @@ func _init_transfer_market() -> void:
 		var o: Array = offers[i]
 		transfer_market.append(PlayerData.new(_market_name(i), o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7]))
 	Talents.hand_out(transfer_market)
+	for p in transfer_market:
+		Generations.give_potential(p)
+		p.revalue()
 
 
 static func _market_name(i: int) -> String:
@@ -235,6 +242,38 @@ static func _goals(mean: float) -> int:
 	return count
 
 
+# Who scored in a match that was only calculated? Strikers more often than defenders.
+static func _share_goals(club: TeamData, count: int) -> void:
+	var chances: Array[float] = []
+	var total := 0.0
+	for i in range(club.squad.size()):
+		var p := club.squad[i]
+		var chance: float = {"ST": 10.0, "MID": 4.0, "DEF": 1.0}.get(p.role, 0.0) * pow(p.shot_power / 75.0, 3.0) * (1.0 if i < 11 else 0.25)
+		if p.matches_out > 0:
+			chance = 0.0
+		chances.append(chance)
+		total += chance
+	for n in range(count):
+		var pick := randf() * total
+		for i in range(chances.size()):
+			pick -= chances[i]
+			if pick <= 0.0 and chances[i] > 0.0:
+				club.squad[i].goals += 1
+				break
+
+
+# Best scorers of a league: [player, club], most goals first
+func top_scorers(tier: int, count: int = 15) -> Array:
+	var list := []
+	for club in clubs:
+		if club.division_tier == tier:
+			for p in club.squad:
+				if p.goals > 0:
+					list.append([p, club])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0].goals > b[0].goals or (a[0].goals == b[0].goals and a[0].player_name < b[0].player_name))
+	return list.slice(0, count)
+
+
 static func simulate_score(home: TeamData, away: TeamData) -> Vector2i:
 	var gap := float(home.get_team_rating() - away.get_team_rating())
 	return Vector2i(_goals(1.65 + gap * 0.085), _goals(1.35 - gap * 0.085))
@@ -279,7 +318,7 @@ func is_user_home_in_next_match() -> bool:
 
 
 # Goals from the user's point of view. A level cup match also needs to know who won the shoot-out.
-func record_user_match_and_simulate_rest(user_goals: int, other_goals: int, user_won_shootout: Variant = null, note: String = "") -> Array[String]:
+func record_user_match_and_simulate_rest(user_goals: int, other_goals: int, user_won_shootout: Variant = null, note: String = "", scorers: Variant = null) -> Array[String]:
 	var results_summary: Array[String] = []
 	if is_season_over():
 		start_new_season()
@@ -292,7 +331,7 @@ func record_user_match_and_simulate_rest(user_goals: int, other_goals: int, user
 		_book_cup(cup_match, user_goals if at_home else other_goals, other_goals if at_home else user_goals, note, winner)
 		_finish_cup_round(results_summary)
 	else:
-		_play_matchday(user_goals, other_goals, results_summary)
+		_play_matchday(user_goals, other_goals, results_summary, scorers)
 
 	# One more match served by everybody who is injured or suspended
 	for club in clubs:
@@ -308,7 +347,8 @@ func record_user_match_and_simulate_rest(user_goals: int, other_goals: int, user
 	return results_summary
 
 
-func _play_matchday(user_goals: int, other_goals: int, summary: Array[String]) -> void:
+# scorers: PlayerData -> goals of a match that was really played, null if it was only calculated
+func _play_matchday(user_goals: int, other_goals: int, summary: Array[String], scorers: Variant = null) -> void:
 	for fix: Dictionary in schedule[current_matchday - 1]:
 		if fix["played"]:
 			continue
@@ -319,6 +359,15 @@ func _play_matchday(user_goals: int, other_goals: int, summary: Array[String]) -
 			goals = Vector2i(user_goals, other_goals)
 		elif int(fix["away"]) == user_club_index:
 			goals = Vector2i(other_goals, user_goals)
+		if scorers is Dictionary and user_club_index in [int(fix["home"]), int(fix["away"])]:
+			for p: PlayerData in scorers:
+				p.goals += int(scorers[p])
+		else:
+			_share_goals(h_club, goals.x)
+			_share_goals(a_club, goals.y)
+		for club: TeamData in [h_club, a_club]:
+			for i in range(mini(11, club.squad.size())):
+				club.squad[i].appearances += 1
 		fix["played"] = true
 		fix["home_goals"] = goals.x
 		fix["away_goals"] = goals.y
@@ -347,7 +396,14 @@ func _close_season() -> void:
 		"Pokalsieger: %s" % clubs[int(cup.winner)].team_name,
 		"Absteiger: %s" % names.call(first.slice(-PLACES)),
 		"Aufsteiger: %s" % names.call(second.slice(0, PLACES))]
+	var best := top_scorers(1, 1)
+	if not best.is_empty():
+		season_report.append("Torschützenkönig: %s (%s), %d Tore" % [best[0][0].player_name, best[0][1].short_name, best[0][0].goals])
 	var season := "%d/%02d" % [season_year, (season_year + 1) % 100]
+	for tier in [1, 2]:
+		var king := top_scorers(tier, 1)
+		if not king.is_empty() and king[0][1] == get_user_club():
+			honours.append("Torschützenkönig%s %s: %s" % ["" if tier == 1 else " 2. Liga", season, king[0][0].player_name])
 	first[0].budget += 5000000
 	if first[0] == get_user_club():
 		honours.append("Meister " + season)
@@ -392,6 +448,7 @@ func start_new_season() -> String:
 	for c in clubs:
 		c.reset_season_stats()
 		c.budget += 2500000 if c.division_tier == 1 else 1500000
+	season_news = Generations.new(self).summer()
 	_generate_schedule()
 	training_sessions_left = 2
 	save_career(DEFAULT_SAVE_PATH)
@@ -553,7 +610,10 @@ func save_career(path: String = DEFAULT_SAVE_PATH) -> bool:
 		"transfer_market": market_arr,
 		"cup": cup,
 		"season_report": season_report,
-		"honours": honours
+		"honours": honours,
+		"resting_names": resting_names,
+		"season_news": season_news,
+		"generations": true
 	}
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -598,6 +658,10 @@ func load_career(path: String = DEFAULT_SAVE_PATH) -> bool:
 
 	season_report.assign(data.get("season_report", []))
 	honours.assign(data.get("honours", []))
+	resting_names = data.get("resting_names", {}) if data.get("resting_names") is Dictionary else {}
+	season_news = data.get("season_news", {}) if data.get("season_news") is Dictionary else {}
+	if not data.has("generations"):
+		_spread_ages()
 	if str(data.get("version", "")) == "2.0" and data.get("schedule") is Array and data.get("cup") is Dictionary:
 		schedule = data["schedule"]
 		cup = data["cup"]
@@ -623,3 +687,18 @@ func _move_to_new_league() -> void:
 	_generate_schedule()
 	season_report = []
 	migrated = true
+
+
+# Careers from before 2.4: nobody was older than 30 and ages were never shown, so they are spread now.
+func _spread_ages() -> void:
+	for c in range(clubs.size()):
+		for i in range(clubs[c].squad.size()):
+			var p := clubs[c].squad[i]
+			p.age = Generations.starting_age(p, i + c)
+			p.revalue()
+	for club in clubs:
+		for p in club.squad:
+			Generations.give_potential(p)
+	for p in transfer_market:
+		Generations.give_potential(p)
+		p.revalue()

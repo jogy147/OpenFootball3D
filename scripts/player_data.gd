@@ -22,6 +22,10 @@ class_name PlayerData
 @export var xp: float = 0.0
 @export var matches_out: int = 0        # Injured or suspended for this many matchdays
 @export var out_reason: String = ""
+@export var potential: float = 0.0     # Best strength he can reach, 0: not decided yet
+@export var appearances: int = 0       # League matches in the first eleven this season
+@export var trend: int = 0             # Change of strength in the last summer
+@export var goals: int = 0              # League goals this season
 @export var talent: String = ""         # See talents.gd
 
 
@@ -50,16 +54,25 @@ func _init(
 	_recalculate_value()
 
 
+func strength() -> float:
+	return (speed + stamina + shot_power + pass_accuracy + ball_control) / 5.0
+
+
 func get_overall_rating() -> int:
-	var avg := (speed + stamina + shot_power + pass_accuracy + ball_control) / 5.0
-	return int(round(avg))
+	return roundi(strength())
 
 
 func _recalculate_value() -> void:
 	var ovr := get_overall_rating()
-	var age_factor := 1.2 if age <= 24 else (1.0 if age <= 29 else 0.7)
-	market_value = int(max(100000.0, pow(float(ovr - 45), 2.65) * 45.0 * age_factor))
-	wage = int(max(1500.0, float(market_value) * 0.006))
+	var age_factor := 1.2 if age <= 24 else (1.0 if age <= 29 else (0.7 if age <= 32 else 0.35))
+	# The young are paid for what they may become.
+	var promise := 1.0 + clampf(potential - strength(), 0.0, 20.0) * 0.05 if age <= 24 else 1.0
+	market_value = int(max(300000.0, pow(maxf(float(ovr - 45), 1.0), 2.65) * 450.0 * age_factor * promise))
+	wage = int(max(1500.0, float(market_value) * 0.0006))
+
+
+func revalue() -> void:
+	_recalculate_value()
 
 
 func apply_training(attribute_name: String, boost: float = 1.5) -> void:
@@ -101,7 +114,11 @@ func to_dict() -> Dictionary:
 		"current_stamina": current_stamina,
 		"matches_out": matches_out,
 		"out_reason": out_reason,
-		"talent": talent
+		"talent": talent,
+		"goals": goals,
+		"potential": potential,
+		"appearances": appearances,
+		"trend": trend
 	}
 
 
@@ -124,4 +141,8 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	p.matches_out = int(d.get("matches_out", 0))
 	p.out_reason = str(d.get("out_reason", ""))
 	p.talent = str(d.get("talent", ""))
+	p.goals = int(d.get("goals", 0))
+	p.potential = float(d.get("potential", 0.0))
+	p.appearances = int(d.get("appearances", 0))
+	p.trend = int(d.get("trend", 0))
 	return p

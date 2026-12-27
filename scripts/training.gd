@@ -21,6 +21,7 @@ var _played := false     # The ball is on its way
 var _flight := 0.0       # Time since the ball left the foot
 var _pause := 0.0        # Counts down to the next repetition
 var _ring: MeshInstance3D
+var tutorial := Tutorial.new()
 var _rng := RandomNumberGenerator.new()
 
 
@@ -48,15 +49,14 @@ func begin(p_mode: String) -> void:
 	mode = p_mode
 	attempts = 0
 	hits = 0
-	if mode != "ecke":
+	if mode == "einfuehrung":
+		tutorial.begin(game, self)
+		_keep(tutorial.cast())
+	elif mode != "ecke":
 		var stay := [game.active_player, game.keeper_of("Away")]
 		if mode == "freistoss":
 			stay.append_array(game.away_players.filter(func(p: Player) -> bool: return p.role == "DEF").slice(0, 3))
-		for p in game.home_players + game.away_players:
-			if not p in stay:
-				p.leave_pitch()
-		game.home_players.assign(game.home_players.filter(func(p: Player) -> bool: return p in stay))
-		game.away_players.assign(game.away_players.filter(func(p: Player) -> bool: return p in stay))
+		_keep(stay)
 		if mode == "pass":
 			for p: Player in game.away_players:
 				p.leave_pitch()
@@ -64,6 +64,28 @@ func begin(p_mode: String) -> void:
 		game.goal_presentation.configure(game.home_players + game.away_players, game.ball)
 	game.events.referee.hide()
 	next()
+
+
+func _keep(stay: Array) -> void:
+	for p in game.home_players + game.away_players:
+		if not p in stay:
+			p.leave_pitch()
+	game.home_players.assign(game.home_players.filter(func(p: Player) -> bool: return p in stay))
+	game.away_players.assign(game.away_players.filter(func(p: Player) -> bool: return p in stay))
+	game.goal_presentation.configure(game.home_players + game.away_players, game.ball)
+
+
+func ring_at(spot: Vector3) -> void:
+	_ring.global_position = Vector3(spot.x, 0.05, spot.z)
+	_ring.show()
+
+
+func ring_position() -> Vector3:
+	return _ring.global_position
+
+
+func wait(seconds: float) -> void:
+	_pause = seconds
 
 
 func stop() -> void:
@@ -88,6 +110,8 @@ func next() -> void:
 	if keeper != null:
 		keeper.global_position = Vector3(28.6, 0.02, 0.0)
 	match mode:
+		"einfuehrung":
+			tutorial.prepare()
 		"freistoss":
 			game.events._setup_free_kick("Home", Vector3(30.0 - _rng.randf_range(15.0, 20.0), 0.25, _rng.randf_range(-9.0, 9.0)))
 			game.set_piece_timer = 120.0
@@ -125,12 +149,14 @@ func _stand(spot: Vector3, look: Vector3) -> void:
 
 
 func show_help() -> void:
-	var pad := game.controller_prompt
-	var keys := {
-		"pass": "[A] halten = weiter" if pad else "[E] halten = weiter · Richtung mit WASD",
-		"ecke": "Stick zielen · [B] Flanke · [A] flach" if pad else "WASD zielen · [R] Flanke · [E] flach",
-	}
-	var text: String = keys.get(mode, "[B] Schuss · [LT+B] angeschnitten · [LT+A] Lupfer" if pad else "[R] Schuss · [X] angeschnitten · [V] Lupfer")
+	if mode == "einfuehrung":
+		tutorial.show_help()
+		return
+	var help: String = {
+		"pass": "{pass} halten = weiter · Richtung mit {move}",
+		"ecke": "{move} zielen · {shoot} Flanke · {pass} flach",
+	}.get(mode, "{shoot} Schuss · {curl} angeschnitten · {chip} Lupfer")
+	var text := game.keys.fill(help, game.controller_prompt)
 	var count := "" if mode == "frei" or attempts == 0 else "   %d von %d" % [hits, attempts]
 	game.show_banner("TRAINING: %s%s" % [MODES[mode][0], count], text, Color.TRANSPARENT)
 
@@ -147,6 +173,13 @@ func result(hit: bool, text: String) -> void:
 func on_goal(team: String) -> void:
 	if _pause > 0.0:
 		return
+	if mode == "einfuehrung":
+		if team == "Home" and Tutorial.STEPS[tutorial.step][0] in ["schuss", "effet"]:
+			game.audio.play_cheer(1, true)
+			tutorial.passed("TOR!")
+		else:
+			tutorial.again("Lieber auf das andere Tor")
+		return
 	if team == "Home":
 		var level := game.rate_goal(true)
 		game.audio.play_cheer(level, true)
@@ -159,7 +192,9 @@ func on_goal(team: String) -> void:
 func tick(delta: float) -> void:
 	if _pause > 0.0:
 		_pause -= delta
-		if _pause <= 0.0:
+		if _pause <= 0.0 and mode == "einfuehrung" and tutorial.done:
+			game.finish_tutorial()
+		elif _pause <= 0.0:
 			next()
 		return
 	_time += delta
@@ -170,6 +205,9 @@ func tick(delta: float) -> void:
 		_played = true
 	_flight = _flight + delta if free else 0.0
 	var holder := ball.controlled_by as Player
+	if mode == "einfuehrung":
+		tutorial.tick(_time, _played, _flight)
+		return
 	var out := absf(at.x) > 30.3 or absf(at.z) > 20.3
 	if mode == "pass":
 		if _played and free and Vector2(at.x - _ring.global_position.x, at.z - _ring.global_position.z).length() < 2.0 and ball.linear_velocity.length() < 7.5:

@@ -51,6 +51,7 @@ var _quiet := 0.0        # Pause after a line
 var _queue: Array[String] = [] # Greeting before kick-off, one after the other
 var _wait := 0.0
 var _presenting := false
+var _follow := ""        # Name to call right after the running line
 
 
 func _ready() -> void:
@@ -60,8 +61,8 @@ func _ready() -> void:
 
 func attach(hud: Node) -> void:
 	_label = Label.new()
-	_label.position = Vector2(190, 648)
-	_label.size = Vector2(900, 62)
+	_label.position = Vector2(330, 638)
+	_label.size = Vector2(720, 72)
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -87,7 +88,12 @@ func _process(delta: float) -> void:
 			return
 	if _busy > 0.0:
 		_busy -= delta
-		if _busy <= 0.0:
+		if _busy <= 0.0 and _follow != "":
+			var key := _follow
+			_follow = ""
+			speak(key, 1)
+			line_spoken.emit(key, 1)
+		elif _busy <= 0.0:
 			_priority = 0
 			_label.text = ""
 			_quiet = 2.5
@@ -95,6 +101,9 @@ func _process(delta: float) -> void:
 
 
 static func entry(key: String) -> Array:
+	if key.begins_with("@"): # @tor:Name or @ball:Name
+		var call := NameCalls.text(key.get_slice(":", 1), key.get_slice(":", 0).substr(1))
+		return [] if call == "" else [4 if key.begins_with("@tor") else 2, call]
 	return LINES[key] if LINES.has(key) else IntroTexts.LINES.get(key, [])
 
 
@@ -123,8 +132,26 @@ func is_speaking() -> bool:
 
 
 func _length(key: String, number: int) -> float:
-	var stream := _find("%s_%d" % [key, number]) if voice_enabled else null
+	var stream := _find(key, number) if voice_enabled else null
 	return stream.get_length() if stream != null else 1.4 + str(entry(key)[number]).length() * 0.055
+
+
+# Calls a player by his name; after a goal it follows the line that is running.
+func say_name(data: PlayerData, kind: String) -> bool:
+	var name := NameCalls.surname(data)
+	var key := "@%s:%s" % [kind, name]
+	if entry(key).is_empty() or not enabled:
+		return false
+	if kind == "tor":
+		_follow = key
+		return true
+	if voice_enabled and _find(key, 1) == null:
+		return false
+	if _busy > 0.0 or _quiet > 0.0:
+		return false
+	speak(key, 1)
+	line_spoken.emit(key, 1)
+	return true
 
 
 func say(key: String) -> void:
@@ -153,7 +180,7 @@ func speak(key: String, number: int) -> void:
 		return # Only the guest may want to hear it
 	if _label != null:
 		_label.text = text
-	var stream := _find("%s_%d" % [key, number]) if voice_enabled else null
+	var stream := _find(key, number) if voice_enabled else null
 	_voice.stop()
 	if stream != null:
 		_voice.stream = stream
@@ -162,15 +189,19 @@ func speak(key: String, number: int) -> void:
 		_busy = maxf(_busy, stream.get_length() + 0.3)
 
 
-func _find(file: String) -> AudioStream:
+func _find(key: String, number: int) -> AudioStream:
+	var path := FOLDER + "%s_%d" % [key, number]
+	if key.begins_with("@"):
+		path = NameCalls.file(key.get_slice(":", 1), key.get_slice(":", 0).substr(1))
 	for extension in ["mp3", "ogg", "wav"]:
-		if ResourceLoader.exists(FOLDER + file + "." + extension):
-			return load(FOLDER + file + "." + extension) as AudioStream
+		if ResourceLoader.exists(path + "." + extension):
+			return load(path + "." + extension) as AudioStream
 	return null
 
 
 func silence() -> void:
 	_queue.clear()
+	_follow = ""
 	_presenting = false
 	_voice.stop()
 	_busy = 0.0

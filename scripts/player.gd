@@ -56,6 +56,7 @@ const GK_DIVE_SPEED := 5.2
 const GK_REACH_STANDING := 0.62
 const GK_REACH_DIVING := 1.5          # Body, arms and gloves in the dive direction
 var gk_holding: bool = false
+var gk_feet := false              # Has put the ball down, may not pick it up again
 var gk_dive_timer: float = 0.0
 var gk_recover_timer: float = 0.0
 var gk_dive_dir: float = 0.0           # -1 / +1 along Z, 0 = stays on the feet
@@ -106,7 +107,7 @@ func _ready() -> void:
 		add_child(visual)
 
 	_recompute_stats_from_attributes()
-	visual.set_active_indicator(is_human_controlled)
+	visual.set_active_indicator(is_human_controlled, match_context.ring_color(self) if match_context != null and match_context.has_method("ring_color") else Color(1.0, 0.88, 0.12))
 
 
 func setup_from_data(
@@ -147,7 +148,7 @@ func setup_from_data(
 	if visual != null:
 		visual.apply_kit(jersey_col, shorts_col, socks_col, shirt_number, p_name_str)
 		visual.set_art_variant(team_side, role, shirt_number)
-		visual.set_active_indicator(is_human_controlled)
+		visual.set_active_indicator(is_human_controlled, match_context.ring_color(self) if match_context != null and match_context.has_method("ring_color") else Color(1.0, 0.88, 0.12))
 
 
 func _recompute_stats_from_attributes() -> void:
@@ -198,8 +199,9 @@ func set_human_controlled(active: bool) -> void:
 		simulated_input_dir = Vector2.ZERO
 		is_sprinting = false
 	if visual != null:
-		# Ring and name tag only for the player sitting at this computer
-		visual.set_active_indicator(active and team_side == "Home")
+		# Ring and name tag only for the players sitting at this computer
+		var here: bool = team_side == "Home" or (match_context != null and match_context.couch == 1)
+		visual.set_active_indicator(active and here, match_context.ring_color(self) if match_context != null else Color(1.0, 0.88, 0.12))
 
 
 func _physics_process(delta: float) -> void:
@@ -236,10 +238,8 @@ func _physics_process(delta: float) -> void:
 			input_dir = _run_to_pass() # Played to the human: he meets the ball unless steered elsewhere
 		if collects:
 			wants_sprint = true
-		elif is_human_controlled and team_side == "Away" and match_context != null:
-			wants_sprint = match_context.net.guest_sprint
 		else:
-			wants_sprint = is_sprinting or Input.is_key_pressed(KEY_SHIFT) or (is_human_controlled and match_context != null and match_context.controller_sprinting())
+			wants_sprint = is_sprinting or (is_human_controlled and match_context != null and match_context.human_sprint(self))
 	elif ai_enabled:
 		input_dir = _compute_ai_movement_and_actions(delta)
 		wants_sprint = is_sprinting
@@ -274,6 +274,8 @@ func _physics_process(delta: float) -> void:
 		current_max_speed *= 0.35
 	if injured:
 		current_max_speed *= 0.55
+	if gk_holding:
+		current_max_speed *= 0.6
 	if gk_dive_timer > 0.0 or gk_recover_timer > 0.0:
 		move_vec = Vector3.ZERO
 
@@ -328,6 +330,8 @@ func _physics_process(delta: float) -> void:
 
 	# CRITICAL FIX FOR BUG #1: Enforce strict playable pitch boundaries so NO player can ever walk onto tribunes
 	_enforce_navigation_bounds()
+	if gk_holding and is_human_controlled:
+		_stay_in_box()
 
 	# Update 3D humanoid limb animation
 	if visual != null:
@@ -376,6 +380,8 @@ func _update_goalkeeper(delta: float) -> void:
 	gk_last_ball = ball_pos
 	if ball_ref.controlled_by != self:
 		gk_holding = false
+		if ball_ref.controlled_by != null:
+			gk_feet = false
 
 	if gk_dive_timer > 0.0:
 		gk_dive_timer -= delta
@@ -477,12 +483,111 @@ func _try_save_contact(from: Vector3, to: Vector3) -> void:
 		ball_ref.linear_velocity = Vector3(_attack_x() * randf_range(1.0, 4.5), randf_range(1.0, 3.0), side * randf_range(5.0, 9.0))
 
 
+# ------------------------------------------------------------------ keeper, played by a human
+
+# Reach in metres for a tap ... full power, and how the ball flies.
+const KEEPER_KICKS := {
+	"throw": [5.0, 25.0],      # By hand: short, exact
+	"punt": [20.0, 50.0],      # Out of the hands with the foot: high and far
+	"dropkick": [14.0, 38.0],  # Half-volley: flat and fast
+}
+const BOX_DEPTH := 9.5
+const BOX_HALF_WIDTH := 10.0
+
+
+static func keeper_kind(action: String) -> String:
+	return {"pass": "throw", "shoot": "punt", "curl": "dropkick", "chip": "dropkick"}.get(action, "")
+
+
+func keeper_aim() -> Vector3:
+	var steer := _get_movement_input()
+	if steer.length() > 0.3:
+		return Vector3(steer.x, 0.0, steer.y).normalized()
+	return facing_direction if facing_direction.x * _attack_x() > -0.3 else Vector3(_attack_x(), 0.0, 0.0)
+
+
+func keeper_target(kind: String, charge: float, aim: Vector3) -> Vector3:
+	var reach: Array = KEEPER_KICKS[kind]
+	var point := global_position + aim * lerpf(reach[0], reach[1], charge if charge > 0.0 else 0.4)
+	return Vector3(clampf(point.x, -pitch_half_length + 1.0, pitch_half_length - 1.0), 0.0, clampf(point.z, -pitch_half_width + 1.0, pitch_half_width - 1.0))
+
+
+# Plays the ball away; returns the team-mate it is meant for.
+func keeper_release(kind: String, charge: float = 0.0, aim: Vector3 = Vector3.ZERO) -> Player:
+	if aim == Vector3.ZERO:
+		aim = keeper_aim()
+	var target := keeper_target(kind, charge, aim)
+	var mate: Player = null
+	if kind == "throw" and charge <= 0.0:
+		mate = match_context.find_best_pass_target(self, aim) # A tap finds the free man
+	if mate == null:
+		mate = match_context.closest_mate_to(self, target)
+	if mate != null:
+		var lead := mate.global_position + Vector3(mate.velocity.x, 0.0, mate.velocity.z) * 0.6
+		if (kind == "throw" and charge <= 0.0) or Vector2(lead.x - target.x, lead.z - target.z).length() < (4.5 if kind == "throw" else 3.0):
+			target = Vector3(lead.x, 0.0, lead.z)
+	var skill := _skill(attr_pass_accuracy)
+	var way := target - global_position
+	way.y = 0.0
+	var distance := way.length()
+	way = _with_error(way, {"throw": 1.0, "punt": lerpf(5.0, 2.0, skill), "dropkick": lerpf(6.0, 2.5, skill)}[kind])
+	way *= 1.0 + randfn(0.0, 0.01 if kind == "throw" else 0.05)
+	target = global_position + way
+	var from_hands := gk_holding
+	gk_holding = false
+	gk_feet = false
+	_ready_to_strike(way)
+	if not from_hands:
+		ball_ref.global_position = global_position + facing_direction * 0.7 + Vector3(0.0, 0.3, 0.0)
+	match_context.note_play(self, true)
+	match kind:
+		"throw":
+			if distance < 9.0:
+				ball_ref.kick(way.normalized(), Ball.pass_power_for(distance), 0.05)
+			else:
+				ball_ref.chip_to(target, 0.45 + distance * 0.042, 0.3)
+		"punt": ball_ref.lob_to(target)
+		"dropkick": ball_ref.chip_to(target, 0.4 + distance * 0.030, 0.4)
+	ball_ref.pickup_lock = maxf(ball_ref.pickup_lock, 0.25)
+	ball_ref.intended_receiver = mate
+	ball_ref.human_pass_side = team_side if is_human_controlled else ""
+	dribble_touch_cooldown = 0.6
+	if visual != null:
+		if kind == "throw":
+			visual.trigger_art_action("throw_in")
+		else:
+			visual.trigger_shoot_anim()
+	return mate
+
+
+# Puts the ball down to play on with the feet. Picking it up again is not allowed.
+func keeper_put_down() -> void:
+	if not gk_holding:
+		return
+	gk_holding = false
+	gk_feet = true
+	ball_ref.possession_age = 0.0 # It may fall for a moment, see _update_possession
+
+
+func in_own_box() -> bool:
+	return global_position.x * _attack_x() < -pitch_half_length + BOX_DEPTH and absf(global_position.z) < BOX_HALF_WIDTH
+
+
+func _stay_in_box() -> void:
+	var sign_x := _attack_x()
+	global_position.x = clampf(global_position.x * sign_x, -pitch_half_length + 0.4, -pitch_half_length + BOX_DEPTH - 0.4) * sign_x
+	global_position.z = clampf(global_position.z, -BOX_HALF_WIDTH + 0.4, BOX_HALF_WIDTH - 0.4)
+
+
 func catch_ball() -> void:
 	ball_ref.take_control(self)
 	if match_context != null and match_context.has_method("note_touch"):
 		match_context.note_touch(self)
 	gk_holding = true
+	gk_feet = false
 	velocity.z *= 0.3
+	if match_context != null and match_context.has_method("keeper_has_ball"):
+		match_context.keeper_has_ball(self)
 	if visual != null and gk_dive_timer <= 0.0:
 		visual.trigger_art_action("gk_catch_high")
 
@@ -544,21 +649,7 @@ func _get_movement_input() -> Vector2:
 	if not is_human_controlled:
 		return Vector2.ZERO
 
-	if team_side == "Away" and match_context != null:
-		return match_context.net.guest_direction
-
-	var dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		dir.y += 1.0
-	if Input.is_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		dir.y -= 1.0
-	if dir == Vector2.ZERO and match_context != null:
-		return match_context.controller_movement()
-	return dir
+	return match_context.human_direction(self) if match_context != null else Vector2.ZERO
 
 
 func _compute_ai_movement_and_actions(_delta: float) -> Vector2:
@@ -741,7 +832,9 @@ func _ai_with_ball(goal: Vector3, attack_x: float) -> Vector2:
 		if age > 1.3 and ai_decision_cooldown <= 0.0:
 			ai_decision_cooldown = 0.5
 			var target: Player = match_context.find_best_pass_target(self) if match_context != null else null
-			if target != null:
+			if gk_holding and randf() < 0.35:
+				keeper_release("punt" if randf() < 0.7 else "dropkick", randf_range(0.25, 0.9), Vector3(attack_x, 0.0, randf_range(-0.5, 0.5)).normalized())
+			elif target != null:
 				perform_pass(target.global_position - my_pos, my_pos.distance_to(target.global_position), target)
 			elif age > 3.0:
 				perform_pass(Vector3(attack_x, 0.0, 0.0), 18.0)

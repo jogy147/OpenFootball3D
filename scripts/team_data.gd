@@ -160,6 +160,8 @@ func reset_season_stats() -> void:
 	goals_for = 0
 	goals_against = 0
 	points = 0
+	for p in squad:
+		p.goals = 0
 
 
 func to_dict() -> Dictionary:
@@ -235,8 +237,10 @@ static func create_preset_team(
 		var pas := base_ovr + bench_penalty + (5.0 if role == "MID" else 0.0) + float((i * 7) % 5 - 2)
 		var ctl := base_ovr + bench_penalty + (4.0 if role != "GK" else -5.0) + float((i * 4) % 5 - 2)
 		var p_name_str := PlayerNames.full(club_number * 15 + i)
-		var age := 19 + ((i * 3) % 12)
-		var pd := PlayerData.new(p_name_str, numbers[i], role, spd, sta, sht, pas, ctl, age)
+		var pd := PlayerData.new(p_name_str, numbers[i], role, spd, sta, sht, pas, ctl, 25)
+		pd.age = Generations.starting_age(pd, i + club_number)
+		Generations.give_potential(pd)
+		pd.revalue()
 		team.squad.append(pd)
 	Talents.hand_out(team.squad, posmod(hash(p_id), 5))
 

@@ -20,13 +20,23 @@ var surroundings_place := ""
 var crowd: StadiumCrowd = null
 var crowd_teams := [Color(0.10, 0.36, 0.86), Color(0.84, 0.14, 0.18), "HEIM"]
 
+var city_look := {}                    # Look and club colour for the stadiums made by StadiumBuilder
+var city_color := Color.BLUE
+
+
+# stadium_size: "small", "medium", "large" or "city:<club>" for the club's own ground
 func apply_art(lod: String, stadium_size: String) -> bool:
 	var root := Node3D.new()
 	root.name = "BlenderPitch"
 	var field := Art.instantiate("res://assets/pitch/pitch_60x40_%s.glb" % lod)
 	var left := Art.instantiate("res://assets/pitch/goal_%s.glb" % lod)
 	var right := Art.instantiate("res://assets/pitch/goal_%s.glb" % lod)
-	var stadium := Art.instantiate("res://assets/stadium/stadium_%s_%s.glb" % [stadium_size,lod])
+	var seats := []
+	var stadium: Node3D
+	if stadium_size.begins_with("city:"):
+		stadium = StadiumBuilder.build(stadium_size.trim_prefix("city:"), city_look, city_color, lod, seats)
+	else:
+		stadium = Art.instantiate("res://assets/stadium/stadium_%s_%s.glb" % [stadium_size,lod])
 	if field == null or left == null or right == null or stadium == null:
 		for node in [field,left,right,stadium,root]:
 			if node != null: node.free()
@@ -63,7 +73,7 @@ func apply_art(lod: String, stadium_size: String) -> bool:
 	crowd.home_color = crowd_teams[0]
 	crowd.away_color = crowd_teams[1]
 	crowd.home_text = crowd_teams[2]
-	crowd.build(stadium_size, lod)
+	crowd.build(stadium_size, lod, seats)
 	art_lod = lod
 	art_size = stadium_size
 	return true
@@ -92,6 +102,14 @@ func set_look(look: Dictionary, host: Color, guest: Color) -> void:
 		surroundings = StadiumLook.build_surroundings(look)
 		add_child(surroundings)
 	surroundings.visible = show_stadium
+
+
+# The TV camera looks over the south stand; its roof would be in the way.
+func hide_roof_for(camera: Camera3D) -> void:
+	var top := art_stadium.get_node_or_null("SouthTop") as Node3D if art_stadium != null else null
+	if top != null:
+		var at := camera.global_position
+		top.visible = not (at.y < 42.0 and at.z > 11.0 and at.z < 75.0 and absf(at.x) < 62.0)
 
 
 func set_crowd_teams(home: Color, away: Color, text: String) -> void:

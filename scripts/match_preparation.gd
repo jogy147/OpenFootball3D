@@ -24,6 +24,8 @@ var venue_row: Control
 var weather_select: OptionButton
 var decision_select: OptionButton
 var weather_row: Control
+var couch_row: Control
+var couch_select: OptionButton
 var decision_row: Control
 var _opened := false
 var table: LeagueTable
@@ -73,6 +75,10 @@ func _init() -> void:
 	decision_row = decision_select.get_parent()
 	decision_select.add_item("ist erlaubt")
 	decision_select.add_item("Verlängerung + Elfmeter")
+	couch_select = _choice(left, "Zu zweit")
+	couch_row = couch_select.get_parent()
+	couch_select.add_item("Gegeneinander")
+	couch_select.add_item("Miteinander")
 	ground_label = Label.new()
 	ground_label.modulate = Color(0.75, 0.88, 1.0)
 	left.add_child(ground_label)
@@ -173,8 +179,13 @@ func open(p_career: CareerManager, p_mode: String) -> void:
 		option.disabled = mode == "career"
 	opponent_row.visible = mode != "network"
 	venue_row.visible = mode != "network"
-	weather_row.visible = mode == "friendly"
-	decision_row.visible = mode == "friendly"
+	weather_row.visible = mode in ["friendly", "couch"]
+	decision_row.visible = mode in ["friendly", "couch"]
+	couch_row.visible = mode == "couch"
+	if mode == "couch":
+		var pads := Input.get_connected_joypads().size()
+		hint.text = "Zwei Controller: jeder hat einen." if pads >= 2 else ("Spieler 1 nimmt die Tastatur, Spieler 2 den Controller." if pads == 1
+			else "Kein Controller gefunden: Spieler 1 nimmt WASD, Spieler 2 die Pfeiltasten (Tasten siehe Einstellungen).")
 	kick_off_button.text = "Fertig" if mode == "network" else "Anpfiff!"
 	table.show_career(career)
 	refresh()

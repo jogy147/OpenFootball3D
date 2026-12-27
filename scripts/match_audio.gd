@@ -1,7 +1,7 @@
 extends Node
 class_name MatchAudio
 ## Music, crowd and whistle. Own recordings in assets/audio/ win over the built-in "standard_" ones:
-##   einlaufmusik, jubel1..jubel4 (1 = tap-in, 4 = wonder goal), kulisse, raunen, pfiff
+##   menuemusik, einlaufmusik, jubel1..jubel4 (1 = tap-in, 4 = wonder goal), kulisse, raunen, pfiff
 ## as .mp3, .ogg or .wav. Every file is measured once and brought to the same loudness.
 
 # For the guest of a network match, who hears the same
@@ -10,7 +10,7 @@ signal sound_played(kind: String, value: int, home: bool)
 const FOLDER := "res://assets/audio/"
 const BUS := "Stadion"
 # Wanted loudness (RMS of the loud parts, dBFS) after levelling
-const LEVEL := {"music": -18.0, "cheer": [-18.0, -16.5, -15.0, -13.0], "murmur": -26.0, "gasp": -18.0, "whistle": -21.0}
+const LEVEL := {"menu": -23.0, "music": -18.0, "chant": -23.0, "cheer": [-18.0, -16.5, -15.0, -13.0], "murmur": -26.0, "gasp": -18.0, "whistle": -21.0}
 const EXCITED_BOOST := 9.0
 const FAN_VOLUME := [-7.0, 0.0, 5.0]
 
@@ -23,6 +23,9 @@ var excitement := 0.0          # 0 midfield ... 1 big chance, set by the match
 var match_running := false
 var _music := AudioStreamPlayer.new()
 var _cheer := AudioStreamPlayer.new()
+var _menu := AudioStreamPlayer.new()
+var menu_open := false         # Set by the match every frame
+var _menu_db := -50.0
 var _murmur := AudioStreamPlayer.new()
 var _gasp := AudioStreamPlayer.new()
 var _whistle := AudioStreamPlayer.new()
@@ -32,16 +35,24 @@ var _heat := 0.0
 var _cheer_db := 0.0
 var _murmur_db := -60.0
 var _last_gasp := -10000
+var chant_club := ""           # Whose fans are at home here
+var _chant := AudioStreamPlayer.new()
+var _chant_db := -50.0
+var _chant_wait := 14.0        # Seconds until the next one
+var _chant_out := false
 
 
 func _ready() -> void:
 	_setup_bus()
-	for player: AudioStreamPlayer in [_music, _cheer, _murmur, _gasp, _whistle]:
+	for player: AudioStreamPlayer in [_menu, _music, _cheer, _murmur, _gasp, _whistle, _chant]:
 		player.bus = BUS
 		add_child(player)
 	_murmur.stream = _sound("kulisse", "standard_kulisse")
 	if _murmur.stream != null and "loop" in _murmur.stream:
 		_murmur.stream.set("loop", true)
+	_menu.stream = _sound("menuemusik", "standard_menue")
+	if _menu.stream != null and "loop" in _menu.stream:
+		_menu.stream.set("loop", true)
 	_gasp.stream = _sound("raunen", "standard_raunen")
 	_whistle.stream = _sound("pfiff", "standard_pfiff")
 
@@ -110,7 +121,64 @@ static func _measure(stream: AudioStream) -> float:
 	return linear_to_db(sqrt(maxf(sum / (blocks.size() - half), 0.0000001)))
 
 
+func is_menu_music_playing() -> bool:
+	return _menu.playing
+
+
+# Fades in with the menu and pauses for the match; next time it goes on where it stopped.
+func _update_menu_music(delta: float) -> void:
+	if _menu.stream == null:
+		return
+	var on := menu_open and music_enabled
+	_menu_db = move_toward(_menu_db, 0.0 if on else -50.0, delta * (45.0 if on else 70.0))
+	if on and not _menu.playing:
+		_menu.play()
+	if _menu.playing:
+		_menu.stream_paused = _menu_db <= -50.0
+		_menu.volume_db = gain_for(_menu.stream, LEVEL.menu) + _menu_db
+
+
+# The home fans sing now and then; they stop for goals and while a menu is open.
+func _update_chant(delta: float, leading: bool) -> void:
+	var quiet := not match_running or not effects_enabled or _cheer.playing or _music.playing
+	if _chant.playing:
+		_chant_out = _chant_out or quiet
+		var wanted := -50.0 if _chant_out else (-6.0 if speech else 0.0)
+		_chant_db = move_toward(_chant_db, wanted, delta * (40.0 if _chant_out else 14.0))
+		_chant.volume_db = gain_for(_chant.stream, LEVEL.chant) + fan_volume_db + _chant_db
+		if _chant_out and _chant_db <= -49.0:
+			_chant.stop()
+		return
+	if quiet or not leading:
+		return
+	_chant_wait -= delta
+	if _chant_wait <= 0.0:
+		play_chant(randf() < 0.3)
+
+
+func play_chant(clapping: bool) -> void:
+	sound_played.emit("chant", int(clapping), true)
+	_chant_wait = randf_range(34.0, 62.0)
+	var stream := find_sound("fans/klatschen") if clapping else find_sound("fans/" + chant_club)
+	if stream == null or not effects_enabled:
+		return
+	_chant.stream = stream
+	_chant_db = -26.0 # Starts far away and grows
+	_chant_out = false
+	_chant.volume_db = -50.0
+	_chant.play()
+
+
+func is_chant_playing() -> bool:
+	return _chant.playing
+
+
+var follows_host := false      # Guest of a network match: the host starts the chants
+
+
 func _process(delta: float) -> void:
+	_update_menu_music(delta)
+	_update_chant(delta, not follows_host)
 	# The music steps back while the commentator speaks.
 	if _music.playing and (_fade == null or not _fade.is_running()):
 		_music.volume_db = move_toward(_music.volume_db, gain_for(_music.stream, LEVEL.music) - (11.0 if speech else 0.0), delta * 22.0)

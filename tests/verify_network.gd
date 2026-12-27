@@ -92,6 +92,11 @@ func run_host() -> void:
 	game.events._foul.hurt = false
 	check(await wait_until(func() -> bool: return game.match_state == S.FREE_KICK and game.events.awaiting_kick, 12.0), "Host waits for the guest's free kick")
 	check(await wait_until(func() -> bool: return game.match_state == S.PLAYING, 12.0), "Guest takes the free kick")
+	game.ball.last_touch_team = "Home"
+	game.ball.reset_ball(Vector3(2.0, 0.3, 20.7))
+	check(await wait_until(func() -> bool: return game.match_state == S.THROW_IN and game.events.awaiting_kick, 6.0), "Host waits for the guest's throw-in")
+	check(await wait_until(func() -> bool: return game.match_state == S.PLAYING and game.set_piece_timer > 1.0, 9.0), "Guest throws")
+	await pause(1.5)
 	var hurt := game.away_players[7]
 	game.events.injure(hurt)
 	check(game.is_paused() and hurt.injured, "An injury in the guest's team waits for his decision")
@@ -168,6 +173,10 @@ func run_guest() -> void:
 	check(game.goal_panel.visible, "Banner is shown")
 	await pause(0.5)
 	game._human_action("shoot")
+	check(await wait_until(func() -> bool: return game.match_state == S.THROW_IN and game.events.awaiting_kick, 20.0), "Guest sees his throw-in")
+	await pause(0.4)
+	check("EINWURF" in game.keeper_label.text and game.keeper_label.visible and game.aim_line.visible, "with help and landing spot")
+	game._human_action("pass")
 	check(await wait_until(func() -> bool: return game.career_menu.visible, 15.0), "Injury calls the guest")
 	await pause(0.3)
 	game.career_menu._on_coach_substitute()

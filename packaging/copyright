@@ -48,7 +48,7 @@ License: Expat and BSD-3-Clause and Zlib
  mbedTLS, zlib, libpng, libvorbis/libogg) sind unter
  https://godotengine.org/license/ dokumentiert.
 
-Files: assets/audio/kommentar/*
+Files: assets/audio/kommentar/* assets/audio/namen/* assets/audio/fans/* assets/audio/menuemusik.mp3
 Copyright: 2026 jogy147
 License: ElevenLabs-output
- AI-generated speech, made by the project owner with a paid ElevenLabs plan.
+ AI-generated speech, chants and music, made by the project owner with a paid ElevenLabs plan.

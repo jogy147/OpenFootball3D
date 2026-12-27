@@ -10,7 +10,7 @@ const PORT := 24555
 const DISCOVERY_PORT := 24556
 const DISCOVERY_TAG := "OpenFootball3D"
 const RELAY_PORT := 24560
-const RELAY_DEFAULT := ""              # Built-in relay server; players may enter another one
+const RELAY_DEFAULT := "jogys.no-ip.org"              # Built-in relay server; players may enter another one
 const RELAY_MAGIC := "OF3D1 "
 const CODE_LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const HEADER := 31
@@ -585,6 +585,8 @@ func _sound(kind: String, value: int, home: bool) -> void:
 				crowd.celebrate(home, 0.62 + 0.12 * value, 5.0 + value * 1.5)
 		"gasp":
 			game.audio.play_gasp()
+		"chant":
+			game.audio.play_chant(value == 1)
 		"whistle":
 			game.audio.play_whistle(clampi(value, 1, 3))
 
@@ -695,6 +697,8 @@ func _show(a: PackedFloat32Array, b: PackedFloat32Array, t: float, delta: float)
 	var players := game.home_roster + game.away_roster
 	var holder := int(b[29])
 	ball.controlled_by = players[holder] if holder >= 0 and holder < players.size() else null
+	for p: Player in players:
+		p.gk_holding = p == ball.controlled_by and p.role == "GK" and ball.global_position.y > 0.7
 	var referee := game.events.referee
 	referee.visible = flags & 8 == 8
 	var before := referee.global_position

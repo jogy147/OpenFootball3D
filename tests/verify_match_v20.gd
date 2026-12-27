@@ -326,7 +326,7 @@ func test_commentary() -> void:
 	for source: Dictionary in [Commentary.LINES, IntroTexts.LINES]:
 		for key: String in source:
 			for i in range(1, source[key].size()):
-				if game.commentary._find("%s_%d" % [key, i]) == null:
+				if game.commentary._find(key, i) == null:
 					missing.append("%s_%d" % [key, i])
 	for club in game.career.clubs:
 		for kind in ["heim_", "gast_", "name_", "story_"]:

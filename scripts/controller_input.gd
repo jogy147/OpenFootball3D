@@ -8,6 +8,7 @@ var stick := Vector2.ZERO
 var held := {}
 var trigger := 0.0
 var left_trigger := 0.0
+var sprint_button := JOY_BUTTON_RIGHT_SHOULDER
 
 func reset(release_device: bool = false) -> void:
 	stick = Vector2.ZERO
@@ -58,7 +59,7 @@ func movement() -> Vector2:
 	return stick.normalized() * clampf((magnitude - DEADZONE) / (1.0 - DEADZONE), 0.0, 1.0)
 
 func sprinting() -> bool:
-	return bool(held.get(JOY_BUTTON_RIGHT_SHOULDER, false)) or trigger >= 0.5
+	return bool(held.get(sprint_button, false)) or trigger >= 0.5
 
 # Held for curled shots and chips
 func finesse() -> bool:

@@ -207,6 +207,8 @@ func send_off(p: Player) -> void:
 			_dress(stand_in, stand_in.player_data, 0, p.home_position)
 	if game.away_active == p:
 		game.switch_away_player()
+	if game.partner == p:
+		game.switch_partner()
 	if game.active_player == p:
 		game.switch_to_closest_home_player(false)
 	game.roster_changed()
@@ -376,14 +378,138 @@ func _setup_penalty(side: String, chosen: Player = null) -> void:
 
 
 func _begin_waiting(side: String, ai_seconds: float, title: String) -> void:
-	awaiting_kick = game.net.hosting_match() if side == "Away" else game.active_player != null and game.active_player.is_human_controlled
+	awaiting_kick = game.human_away() if side == "Away" else game.active_player != null and game.active_player.is_human_controlled
 	game.set_piece_timer = 9.0 if awaiting_kick else ai_seconds
 	if awaiting_kick and side == "Away":
 		game.set_away_human_player(game.set_piece_taker)
-		game.show_banner(title, "Ecke wählen und schießen oder passen", Color.TRANSPARENT)
+		game.show_banner(title, "Ecke wählen und schießen oder passen" if game.couch == 0 else game.keys.fill("{move} Ecke · {shoot} Schuss · {curl} angeschnitten · {chip} Lupfer", game.second_pad >= 0, 1), Color.TRANSPARENT)
 	elif awaiting_kick:
 		game.set_active_human_player(game.set_piece_taker)
-		game.show_banner(title, "Ecke mit Stick wählen · [B] Schuss · [LT+B] angeschnitten · [LT+A] Lupfer" if game.controller_prompt else "Ecke mit W/S · [R] Schuss · [X] angeschnitten · [V] Lupfer", Color.TRANSPARENT)
+		game.show_banner(title, game.keys.fill("{move} Ecke · {shoot} Schuss · {curl} angeschnitten · {chip} Lupfer", game.controller_prompt), Color.TRANSPARENT)
+
+
+# The human takes his goal kicks himself, the computer plays them as before.
+func prepare_goal_kick(side: String) -> void:
+	var keeper := game.keeper_of(side)
+	var human: bool = game.human_away() if side == "Away" else game.active_player != null and game.active_player.is_human_controlled
+	if keeper == null or not human:
+		return
+	awaiting_kick = true
+	game.set_piece_timer = 10.0
+	if side == "Away":
+		game.set_away_human_player(keeper)
+	else:
+		game.set_active_human_player(keeper)
+
+
+# The human throws in himself, with three team-mates on offer.
+func prepare_throw_in(side: String) -> void:
+	var taker := game.set_piece_taker
+	var human: bool = game.human_away() if side == "Away" else game.active_player != null and game.active_player.is_human_controlled
+	if taker == null or not human or game.training.active:
+		return
+	awaiting_kick = true
+	game.set_piece_timer = 10.0
+	if side == "Away":
+		game.set_away_human_player(taker)
+	else:
+		game.set_active_human_player(taker)
+	var spot := game.set_piece_spot
+	var z := signf(spot.z)
+	var way := game.attack_sign(side)
+	var free := game.players_of(side).filter(func(p: Player) -> bool: return p.role != "GK" and p != taker)
+	var guards := game.players_of(_other(side)).filter(func(p: Player) -> bool: return p.role != "GK")
+	for offer: Vector2 in [Vector2(2.5, 6.5), Vector2(9.0, 4.0), Vector2(-6.0, 7.0)]:
+		var point := Vector3(clampf(spot.x + offer.x * way, -27.0, 27.0), 0.02, spot.z - z * offer.y)
+		for list: Array in [free, guards]:
+			if list.is_empty():
+				continue
+			var best: Player = list[0]
+			for p: Player in list:
+				if p.global_position.distance_squared_to(point) < best.global_position.distance_squared_to(point):
+					best = p
+			list.erase(best)
+			_place(best, point if list == free else point + Vector3(-way * 1.5, 0.0, -z * 3.6))
+			_look_at(best, spot)
+	_hold_ball_overhead()
+
+
+func _hold_ball_overhead() -> void:
+	var taker := game.set_piece_taker
+	game.ball.reset_ball(taker.global_position + Vector3(0.0, 1.95, -signf(game.set_piece_spot.z) * 0.12))
+
+
+# Where a throw-in comes down. Only into the pitch, further the longer the button is held.
+func throw_target(taker: Player, aim: Vector3, charge: float, high: bool) -> Vector3:
+	var from := taker.global_position
+	var inward := Vector3(0.0, 0.0, -signf(from.z))
+	var receiver := game.set_piece_receiver
+	if aim.length() < 0.3:
+		aim = receiver.global_position - from if receiver != null and receiver != taker else inward
+	aim.y = 0.0
+	aim = aim.normalized()
+	if aim.dot(inward) < 0.12:
+		aim = Vector3(signf(aim.x), 0.0, inward.z * 0.15).normalized() # Down the line
+	var far := lerpf(9.0, 19.0, charge) if high else lerpf(4.0, 13.0, charge)
+	if charge <= 0.0:
+		far = 13.0 if high else 7.0
+	var target := from + aim * far
+	return Vector3(clampf(target.x, -28.5, 28.5), 0.0, clampf(target.z, -18.6, 18.6))
+
+
+func _take_throw_in(kind: String, charge: float) -> void:
+	awaiting_kick = false
+	var taker := game.set_piece_taker
+	var side := taker.team_side
+	var ball := game.ball
+	var steer := taker._get_movement_input()
+	var aim := Vector3(steer.x, 0.0, steer.y)
+	var high := kind in ["shoot", "chip"]
+	var target := throw_target(taker, aim, charge, high)
+	var mate: Player = null
+	if charge <= 0.0 and not high:
+		mate = game.set_piece_receiver if steer.length() < 0.3 else game.find_best_pass_target(taker, (target - taker.global_position).normalized())
+	if mate == null or mate.global_position.distance_to(taker.global_position) > 15.0:
+		mate = game.closest_mate_to(taker, target)
+	if mate != null and mate != taker:
+		var spot := Vector3(mate.global_position.x, 0.0, mate.global_position.z)
+		if (charge <= 0.0 and not high) or spot.distance_to(target) < 2.5:
+			target = spot.move_toward(Vector3(taker.global_position.x, 0.0, taker.global_position.z), 0.7) # To his feet
+	taker.allow_out_of_bounds_for_set_piece = false
+	game.goal_reset_cooldown = 0.0
+	game._transition_to_state(GameManager.MatchState.PLAYING)
+	taker.global_position.z = clampf(taker.global_position.z, -19.5, 19.5)
+	var from := Vector3(clampf(ball.global_position.x, -29.5, 29.5), 1.9, signf(taker.global_position.z) * 19.4)
+	ball.reset_ball(from)
+	var distance := Vector2(target.x - from.x, target.z - from.z).length()
+	ball.chip_to(target, 0.52 + distance * (0.052 if high else 0.040), 0.25)
+	ball.high_ball = high # The short throw is taken down, not headed on
+	ball.restart_touch_lock = 0.2
+	ball.pickup_lock = maxf(ball.pickup_lock, 0.2)
+	ball.last_touch_team = side
+	ball.last_touch_player = taker
+	ball.intended_receiver = mate
+	ball.human_pass_side = side
+	offside_players.clear() # No offside from a throw-in
+	taker.dribble_touch_cooldown = 0.6
+	_look_at(taker, target)
+	if taker.visual != null:
+		taker.visual.trigger_art_action("throw_in")
+	if mate != null and mate != taker:
+		game._receive(mate, taker)
+
+
+func _take_goal_kick(kind: String, charge: float) -> void:
+	awaiting_kick = false
+	var keeper := game.set_piece_taker
+	game.goal_reset_cooldown = 0.0
+	game.ball.restart_touch_lock = 0.0
+	game._transition_to_state(GameManager.MatchState.PLAYING)
+	var mate := keeper.keeper_release(Player.keeper_kind(kind), charge)
+	offside_players.clear() # No offside from a goal kick
+	if mate != null:
+		game._receive(mate, keeper)
+		game.ball.intended_receiver = mate
 
 
 func _place_taker(p: Player, spot: Vector3, direction: Vector3) -> void:
@@ -400,7 +526,15 @@ func _place(p: Player, point: Vector3) -> void:
 func tick_kick(delta: float) -> void:
 	referee.follow(game.ball.global_position, delta)
 	game.set_piece_timer -= delta
+	if game.match_state == GameManager.MatchState.THROW_IN:
+		_hold_ball_overhead()
+		if game.set_piece_timer <= 0.0:
+			take_kick("pass")
+		return
 	if game.set_piece_timer <= 0.0:
+		if game.match_state == GameManager.MatchState.GOAL_KICK:
+			take_kick("shoot", 0.5)
+			return
 		if game.match_state == GameManager.MatchState.CORNER:
 			take_kick("pass" if not awaiting_kick and game.corner_variant == 0 else "shoot")
 			return
@@ -417,6 +551,12 @@ func _ai_wants_to_shoot() -> bool:
 func take_kick(kind: String, charge: float = 0.0) -> void:
 	if game.match_state == GameManager.MatchState.CORNER:
 		_take_corner(kind, charge)
+		return
+	if game.match_state == GameManager.MatchState.GOAL_KICK:
+		_take_goal_kick(kind, charge)
+		return
+	if game.match_state == GameManager.MatchState.THROW_IN:
+		_take_throw_in(kind, charge)
 		return
 	var taker := game.set_piece_taker
 	var penalty := game.match_state == GameManager.MatchState.PENALTY
@@ -501,10 +641,9 @@ func prepare_corner(side: String) -> void:
 	_begin_waiting(side, 2.6, "Ecke!")
 	if awaiting_kick:
 		game.set_piece_timer = 20.0
-		if side == "Home" and game.controller_prompt:
-			game.goal_banner.text = "Ecke! Mit dem Stick zielen\n[B] Flanke · [A] flach · halten = weiter"
-		else:
-			game.goal_banner.text = "Ecke! Mit WASD oder Stick zielen\n[R]/[B] Flanke · [E]/[A] flach · halten = weiter"
+		if side == "Home" or game.couch == 1:
+			var second := side == "Away"
+			game.goal_banner.text = game.keys.fill("Ecke! Zielen: {move}\n{shoot} Flanke · {pass} flach · halten = weiter", game.second_pad >= 0 if second else game.controller_prompt, 1 if second else 0)
 
 
 func _look_at(p: Player, point: Vector3) -> void:

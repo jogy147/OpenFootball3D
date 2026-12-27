@@ -37,12 +37,12 @@ var _choreo := 0.0
 var _choreo_target := 0.0
 
 
-func build(stadium_size: String, lod: String) -> bool:
+func build(stadium_size: String, lod: String, own_quads: Array = []) -> bool:
 	for child in get_children():
 		child.queue_free()
 	stands.clear()
 	fan_count = 0
-	var quads := _seat_quads(stadium_size)
+	var quads := own_quads if not own_quads.is_empty() else _seat_quads(stadium_size)
 	if quads.is_empty():
 		return false
 	var spacing: Vector2 = SPACING.get(lod, SPACING["low"])

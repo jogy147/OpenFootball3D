@@ -62,6 +62,14 @@ func goal(scorer: Player, side: String, own_goal: bool, minute: int, time: float
 	_pass = {}
 
 
+func scorers() -> Dictionary:
+	var result := {}
+	for data: PlayerData in players:
+		if int(players[data].goals) > 0:
+			result[data] = int(players[data].goals)
+	return result
+
+
 func rating(data: PlayerData, winner: String) -> float:
 	var s: Dictionary = players[data]
 	var missed := int(s.passes) - int(s.passes_ok)
