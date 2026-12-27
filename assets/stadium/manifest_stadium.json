@@ -1,0 +1,680 @@
+{
+  "assets/stadium/ad_boards_ring_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        34.193,
+        0.96,
+        23.993
+      ],
+      "min": [
+        -34.193,
+        0.0,
+        -23.993
+      ],
+      "size": [
+        68.385,
+        0.96,
+        47.985
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_high.glb",
+    "size_kb": 1778.6,
+    "triangles": 2512,
+    "vertices": 1920
+  },
+  "assets/stadium/ad_boards_ring_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        33.66,
+        0.96,
+        23.46
+      ],
+      "min": [
+        -33.66,
+        0.0,
+        -23.46
+      ],
+      "size": [
+        67.32,
+        0.96,
+        46.92
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_low.glb",
+    "size_kb": 230.8,
+    "triangles": 232,
+    "vertices": 400
+  },
+  "assets/stadium/ad_boards_ring_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        34.193,
+        0.96,
+        23.993
+      ],
+      "min": [
+        -34.193,
+        0.0,
+        -23.993
+      ],
+      "size": [
+        68.385,
+        0.96,
+        47.985
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_medium.glb",
+    "size_kb": 712.1,
+    "triangles": 1012,
+    "vertices": 920
+  },
+  "assets/stadium/floodlight_tower_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.2
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.822
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_high.glb",
+    "size_kb": 1493.0,
+    "triangles": 1908,
+    "vertices": 1336
+  },
+  "assets/stadium/floodlight_tower_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.05
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.672
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_low.glb",
+    "size_kb": 187.2,
+    "triangles": 106,
+    "vertices": 72
+  },
+  "assets/stadium/floodlight_tower_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.2
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.822
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_medium.glb",
+    "size_kb": 544.1,
+    "triangles": 336,
+    "vertices": 252
+  },
+  "assets/stadium/player_tunnel_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/stadium/player_tunnel_high.glb",
+    "size_kb": 1516.1,
+    "triangles": 2236,
+    "vertices": 1560
+  },
+  "assets/stadium/player_tunnel_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/player_tunnel_low.glb",
+    "size_kb": 206.0,
+    "triangles": 384,
+    "vertices": 288
+  },
+  "assets/stadium/player_tunnel_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/stadium/player_tunnel_medium.glb",
+    "size_kb": 578.6,
+    "triangles": 824,
+    "vertices": 592
+  },
+  "assets/stadium/scoreboard_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -1.45
+      ],
+      "size": [
+        12.9,
+        12.57,
+        2.0
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_high.glb",
+    "size_kb": 1443.5,
+    "triangles": 518,
+    "vertices": 348
+  },
+  "assets/stadium/scoreboard_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -0.85
+      ],
+      "size": [
+        12.9,
+        12.57,
+        1.4
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_low.glb",
+    "size_kb": 210.0,
+    "triangles": 110,
+    "vertices": 76
+  },
+  "assets/stadium/scoreboard_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -1.45
+      ],
+      "size": [
+        12.9,
+        12.57,
+        2.0
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_medium.glb",
+    "size_kb": 592.7,
+    "triangles": 374,
+    "vertices": 252
+  },
+  "assets/stadium/stadium_large_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.725,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_high.glb",
+    "size_kb": 4375.2,
+    "triangles": 36810,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 28788
+  },
+  "assets/stadium/stadium_large_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.724,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_low.glb",
+    "size_kb": 731.2,
+    "triangles": 6362,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 6212
+  },
+  "assets/stadium/stadium_large_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.725,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_medium.glb",
+    "size_kb": 1910.2,
+    "triangles": 16370,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 14132
+  },
+  "assets/stadium/stadium_medium_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_high.glb",
+    "size_kb": 3912.9,
+    "triangles": 30048,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 22880
+  },
+  "assets/stadium/stadium_medium_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_low.glb",
+    "size_kb": 611.2,
+    "triangles": 4608,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 4368
+  },
+  "assets/stadium/stadium_medium_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_medium.glb",
+    "size_kb": 1641.7,
+    "triangles": 12444,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 10456
+  },
+  "assets/stadium/stadium_small_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.65,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        92.25,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_high.glb",
+    "size_kb": 3391.8,
+    "triangles": 22424,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 16720
+  },
+  "assets/stadium/stadium_small_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.05,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        91.65,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_low.glb",
+    "size_kb": 529.2,
+    "triangles": 3408,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 3152
+  },
+  "assets/stadium/stadium_small_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.65,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        92.25,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_medium.glb",
+    "size_kb": 1390.2,
+    "triangles": 8764,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 7192
+  },
+  "assets/stadium/team_bench_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_high.glb",
+    "size_kb": 1457.0,
+    "triangles": 1384,
+    "vertices": 960
+  },
+  "assets/stadium/team_bench_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_low.glb",
+    "size_kb": 209.5,
+    "triangles": 432,
+    "vertices": 304
+  },
+  "assets/stadium/team_bench_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_medium.glb",
+    "size_kb": 579.3,
+    "triangles": 846,
+    "vertices": 588
+  }
+}

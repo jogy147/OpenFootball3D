@@ -6,6 +6,7 @@ signal quick_sim_match_requested()
 signal friendly_match_requested(home_idx: int, away_idx: int)
 signal match_duration_changed(minutes: int)
 signal goal_replay_changed(enabled: bool)
+signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
 enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS }
@@ -17,6 +18,8 @@ var swap_source_index: int = -1
 
 # Graphics Settings State (Optimized by default for Intel HD/UHD GPUs)
 var gfx_preset: String = "Intel_Optimized"
+var art_lod := "low"
+var art_stadium := "medium"
 var gfx_show_stadium: bool = true
 var gfx_shadows: bool = false
 var gfx_cam_zoom: float = 1.0
@@ -119,7 +122,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 1.4"
+	title.text = "OPENFOOTBALL 3D – VERSION 1.6"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -297,6 +300,26 @@ func _build_settings_panel() -> void:
 	duration_row.add_child(duration)
 	vbox.add_child(duration_row)
 
+	var quality := OptionButton.new()
+	quality.name = "ArtQuality"
+	for label in ["Grafik: Niedrig (Intel)","Grafik: Mittel","Grafik: Hoch"]:
+		quality.add_item(label)
+	quality.select(0)
+	quality.item_selected.connect(func(idx: int) -> void:
+		art_lod = ["low","medium","high"][idx]
+		asset_quality_changed.emit(art_lod,art_stadium)
+	)
+	vbox.add_child(quality)
+	var stadium := OptionButton.new()
+	stadium.name = "ArtStadium"
+	for label in ["Stadion: Klein","Stadion: Mittel","Stadion: Groß"]:
+		stadium.add_item(label)
+	stadium.select(1)
+	stadium.item_selected.connect(func(idx: int) -> void:
+		art_stadium = ["small","medium","large"][idx]
+		asset_quality_changed.emit(art_lod,art_stadium)
+	)
+	vbox.add_child(stadium)
 	var btn_back := Button.new()
 	btn_back.text = "Zurück zum Hauptmenü"
 	btn_back.custom_minimum_size = Vector2(0, 40)
@@ -327,7 +350,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v1.4 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v1.6 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -581,7 +604,7 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v1.4 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "OPENFOOTBALL 3D v1.6 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,

@@ -1,0 +1,383 @@
+{
+  "assets/pitch/corner_flag_high.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.03
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.027
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.056
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_high.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 65.9,
+    "triangles": 708,
+    "vertices": 395
+  },
+  "assets/pitch/corner_flag_low.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.026
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.026
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.052
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_low.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 48.5,
+    "triangles": 156,
+    "vertices": 95
+  },
+  "assets/pitch/corner_flag_medium.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.026
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.026
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.052
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_medium.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 54.2,
+    "triangles": 320,
+    "vertices": 186
+  },
+  "assets/pitch/football_high.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "high",
+    "materials": 1,
+    "path": "assets/pitch/football_high.glb",
+    "radius_m": 0.11,
+    "size_kb": 1849.9,
+    "triangles": 3920,
+    "vertices": 1962
+  },
+  "assets/pitch/football_low.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "low",
+    "materials": 1,
+    "path": "assets/pitch/football_low.glb",
+    "radius_m": 0.11,
+    "size_kb": 150.8,
+    "triangles": 352,
+    "vertices": 178
+  },
+  "assets/pitch/football_medium.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "medium",
+    "materials": 1,
+    "path": "assets/pitch/football_medium.glb",
+    "radius_m": 0.11,
+    "size_kb": 753.0,
+    "triangles": 1216,
+    "vertices": 610
+  },
+  "assets/pitch/goal_high.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.067,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.067,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/pitch/goal_high.glb",
+    "size_kb": 109.9,
+    "triangles": 2960,
+    "vertices": 1611
+  },
+  "assets/pitch/goal_low.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.064,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.064,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/pitch/goal_low.glb",
+    "size_kb": 50.0,
+    "triangles": 444,
+    "vertices": 287
+  },
+  "assets/pitch/goal_medium.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.067,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.067,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/pitch/goal_medium.glb",
+    "size_kb": 69.4,
+    "triangles": 1424,
+    "vertices": 805
+  },
+  "assets/pitch/pitch_60x40_high.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "high",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_high.glb",
+    "size_kb": 10175.9,
+    "triangles": 1316,
+    "vertices": 1052
+  },
+  "assets/pitch/pitch_60x40_low.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "low",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_low.glb",
+    "size_kb": 284.2,
+    "triangles": 284,
+    "vertices": 350
+  },
+  "assets/pitch/pitch_60x40_medium.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "medium",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_medium.glb",
+    "size_kb": 2618.6,
+    "triangles": 588,
+    "vertices": 592
+  }
+}

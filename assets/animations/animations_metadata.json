@@ -1,0 +1,214 @@
+{
+  "rig_name": "FootballPlayerRig",
+  "bone_count": 23,
+  "bones": [
+    "Root",
+    "Hips",
+    "Spine",
+    "Spine1",
+    "Chest",
+    "Neck",
+    "Head",
+    "Shoulder_L",
+    "UpperArm_L",
+    "ForeArm_L",
+    "Hand_L",
+    "Shoulder_R",
+    "UpperArm_R",
+    "ForeArm_R",
+    "Hand_R",
+    "UpperLeg_L",
+    "LowerLeg_L",
+    "Foot_L",
+    "Toe_L",
+    "UpperLeg_R",
+    "LowerLeg_R",
+    "Foot_R",
+    "Toe_R"
+  ],
+  "fps": 30,
+  "glb_file": "football_animations_library.glb",
+  "animation_count": 18,
+  "animations": [
+    {
+      "name": "idle",
+      "frames": 60,
+      "fps": 30,
+      "duration_sec": 2.0,
+      "loop": true,
+      "category": "locomotion",
+      "glb_duration_sec": 2.0,
+      "channels": 69
+    },
+    {
+      "name": "walk",
+      "frames": 32,
+      "fps": 30,
+      "duration_sec": 1.07,
+      "loop": true,
+      "category": "locomotion",
+      "glb_duration_sec": 1.067,
+      "channels": 69
+    },
+    {
+      "name": "jog",
+      "frames": 24,
+      "fps": 30,
+      "duration_sec": 0.8,
+      "loop": true,
+      "category": "locomotion",
+      "glb_duration_sec": 0.8,
+      "channels": 69
+    },
+    {
+      "name": "sprint",
+      "frames": 18,
+      "fps": 30,
+      "duration_sec": 0.6,
+      "loop": true,
+      "category": "locomotion",
+      "glb_duration_sec": 0.6,
+      "channels": 69
+    },
+    {
+      "name": "turn_left",
+      "frames": 22,
+      "fps": 30,
+      "duration_sec": 0.73,
+      "loop": false,
+      "category": "locomotion",
+      "glb_duration_sec": 0.733,
+      "channels": 69
+    },
+    {
+      "name": "turn_right",
+      "frames": 22,
+      "fps": 30,
+      "duration_sec": 0.73,
+      "loop": false,
+      "category": "locomotion",
+      "glb_duration_sec": 0.733,
+      "channels": 69
+    },
+    {
+      "name": "pass_short",
+      "frames": 24,
+      "fps": 30,
+      "duration_sec": 0.8,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 0.8,
+      "channels": 69
+    },
+    {
+      "name": "shoot_power",
+      "frames": 30,
+      "fps": 30,
+      "duration_sec": 1.0,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 1.0,
+      "channels": 69
+    },
+    {
+      "name": "cross_corner",
+      "frames": 32,
+      "fps": 30,
+      "duration_sec": 1.07,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 1.067,
+      "channels": 69
+    },
+    {
+      "name": "throw_in",
+      "frames": 36,
+      "fps": 30,
+      "duration_sec": 1.2,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 1.2,
+      "channels": 69
+    },
+    {
+      "name": "tackle_slide",
+      "frames": 36,
+      "fps": 30,
+      "duration_sec": 1.2,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 1.2,
+      "channels": 69
+    },
+    {
+      "name": "header_jump",
+      "frames": 32,
+      "fps": 30,
+      "duration_sec": 1.07,
+      "loop": false,
+      "category": "match_action",
+      "glb_duration_sec": 1.067,
+      "channels": 69
+    },
+    {
+      "name": "gk_save_dive_left",
+      "frames": 36,
+      "fps": 30,
+      "duration_sec": 1.2,
+      "loop": false,
+      "category": "goalkeeper",
+      "glb_duration_sec": 1.2,
+      "channels": 69
+    },
+    {
+      "name": "gk_save_dive_right",
+      "frames": 36,
+      "fps": 30,
+      "duration_sec": 1.2,
+      "loop": false,
+      "category": "goalkeeper",
+      "glb_duration_sec": 1.2,
+      "channels": 69
+    },
+    {
+      "name": "gk_catch_high",
+      "frames": 32,
+      "fps": 30,
+      "duration_sec": 1.07,
+      "loop": false,
+      "category": "goalkeeper",
+      "glb_duration_sec": 1.067,
+      "channels": 69
+    },
+    {
+      "name": "celebrate_knee_slide",
+      "frames": 48,
+      "fps": 30,
+      "duration_sec": 1.6,
+      "loop": false,
+      "category": "emotion",
+      "glb_duration_sec": 1.6,
+      "channels": 69
+    },
+    {
+      "name": "celebrate_fist_pump",
+      "frames": 45,
+      "fps": 30,
+      "duration_sec": 1.5,
+      "loop": false,
+      "category": "emotion",
+      "glb_duration_sec": 1.5,
+      "channels": 69
+    },
+    {
+      "name": "disappointment",
+      "frames": 50,
+      "fps": 30,
+      "duration_sec": 1.67,
+      "loop": false,
+      "category": "emotion",
+      "glb_duration_sec": 1.667,
+      "channels": 69
+    }
+  ]
+}

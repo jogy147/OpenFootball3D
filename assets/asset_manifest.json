@@ -1,0 +1,1854 @@
+{
+  "assets/animations/football_animations_library.glb": {
+    "animation_count": 18,
+    "animations": [
+      "idle",
+      "walk",
+      "jog",
+      "sprint",
+      "turn_left",
+      "turn_right",
+      "pass_short",
+      "shoot_power",
+      "cross_corner",
+      "throw_in",
+      "tackle_slide",
+      "header_jump",
+      "gk_save_dive_left",
+      "gk_save_dive_right",
+      "gk_catch_high",
+      "celebrate_knee_slide",
+      "celebrate_fist_pump",
+      "disappointment"
+    ],
+    "bbox_godot_yup": null,
+    "bone_count": 23,
+    "category": "animations",
+    "fps": 30,
+    "lod": "shared",
+    "materials": 0,
+    "path": "assets/animations/football_animations_library.glb",
+    "rig_name": "FootballPlayerRig",
+    "size_kb": 408.3,
+    "triangles": 0,
+    "vertices": 0
+  },
+  "assets/pitch/corner_flag_high.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.03
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.027
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.056
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_high.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 65.9,
+    "triangles": 708,
+    "vertices": 395
+  },
+  "assets/pitch/corner_flag_low.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.026
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.026
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.052
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_low.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 48.5,
+    "triangles": 156,
+    "vertices": 95
+  },
+  "assets/pitch/corner_flag_medium.glb": {
+    "asset": "corner_flag",
+    "bbox_godot_yup": {
+      "max": [
+        0.421,
+        1.55,
+        0.026
+      ],
+      "min": [
+        -0.026,
+        0.0,
+        -0.026
+      ],
+      "size": [
+        0.447,
+        1.55,
+        0.052
+      ]
+    },
+    "category": "pitch",
+    "flag_size_m": [
+      0.42,
+      0.3
+    ],
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/pitch/corner_flag_medium.glb",
+    "pole_height_m": 1.55,
+    "size_kb": 54.2,
+    "triangles": 320,
+    "vertices": 186
+  },
+  "assets/pitch/football_high.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "high",
+    "materials": 1,
+    "path": "assets/pitch/football_high.glb",
+    "radius_m": 0.11,
+    "size_kb": 1849.9,
+    "triangles": 3920,
+    "vertices": 1962
+  },
+  "assets/pitch/football_low.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "low",
+    "materials": 1,
+    "path": "assets/pitch/football_low.glb",
+    "radius_m": 0.11,
+    "size_kb": 150.8,
+    "triangles": 352,
+    "vertices": 178
+  },
+  "assets/pitch/football_medium.glb": {
+    "asset": "football",
+    "bbox_godot_yup": {
+      "max": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "min": [
+        -0.11,
+        -0.11,
+        -0.11
+      ],
+      "size": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    "category": "pitch",
+    "diameter_m": 0.22,
+    "lod": "medium",
+    "materials": 1,
+    "path": "assets/pitch/football_medium.glb",
+    "radius_m": 0.11,
+    "size_kb": 753.0,
+    "triangles": 1216,
+    "vertices": 610
+  },
+  "assets/pitch/goal_high.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.067,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.067,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/pitch/goal_high.glb",
+    "size_kb": 109.9,
+    "triangles": 2960,
+    "vertices": 1611
+  },
+  "assets/pitch/goal_low.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.064,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.064,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/pitch/goal_low.glb",
+    "size_kb": 50.0,
+    "triangles": 444,
+    "vertices": 287
+  },
+  "assets/pitch/goal_medium.glb": {
+    "asset": "goal",
+    "bbox_godot_yup": {
+      "max": [
+        0.0,
+        2.56,
+        3.788
+      ],
+      "min": [
+        -2.067,
+        -0.0,
+        -3.788
+      ],
+      "size": [
+        2.067,
+        2.56,
+        7.576
+      ]
+    },
+    "category": "pitch",
+    "inner_opening_m": [
+      7.32,
+      2.44
+    ],
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/pitch/goal_medium.glb",
+    "size_kb": 69.4,
+    "triangles": 1424,
+    "vertices": 805
+  },
+  "assets/pitch/pitch_60x40_high.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "high",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_high.glb",
+    "size_kb": 10175.9,
+    "triangles": 1316,
+    "vertices": 1052
+  },
+  "assets/pitch/pitch_60x40_low.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "low",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_low.glb",
+    "size_kb": 284.2,
+    "triangles": 284,
+    "vertices": 350
+  },
+  "assets/pitch/pitch_60x40_medium.glb": {
+    "apron_m": [
+      72.0,
+      52.0
+    ],
+    "asset": "pitch_60x40",
+    "bbox_godot_yup": {
+      "max": [
+        36.0,
+        0.008,
+        26.0
+      ],
+      "min": [
+        -36.0,
+        0.0,
+        -26.0
+      ],
+      "size": [
+        72.0,
+        0.008,
+        52.0
+      ]
+    },
+    "category": "pitch",
+    "field_m": [
+      60.0,
+      40.0
+    ],
+    "lod": "medium",
+    "materials": 5,
+    "path": "assets/pitch/pitch_60x40_medium.glb",
+    "size_kb": 2618.6,
+    "triangles": 588,
+    "vertices": 592
+  },
+  "assets/players/player_away_defender_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.807,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.123
+      ],
+      "size": [
+        1.572,
+        1.807,
+        0.343
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "buzz_cut",
+    "is_goalkeeper": false,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "4",
+    "path": "assets/players/player_away_defender_high.glb",
+    "player_id": "player_away_defender",
+    "rig": "FootballPlayerRig",
+    "role": "defender",
+    "size_kb": 474.2,
+    "team": "away",
+    "triangles": 8902,
+    "vertices": 4794
+  },
+  "assets/players/player_away_defender_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.807,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.124
+      ],
+      "size": [
+        1.572,
+        1.807,
+        0.344
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "buzz_cut",
+    "is_goalkeeper": false,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "4",
+    "path": "assets/players/player_away_defender_low.glb",
+    "player_id": "player_away_defender",
+    "rig": "FootballPlayerRig",
+    "role": "defender",
+    "size_kb": 133.9,
+    "team": "away",
+    "triangles": 1908,
+    "vertices": 1082
+  },
+  "assets/players/player_away_defender_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.807,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.122
+      ],
+      "size": [
+        1.572,
+        1.807,
+        0.342
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "buzz_cut",
+    "is_goalkeeper": false,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "4",
+    "path": "assets/players/player_away_defender_medium.glb",
+    "player_id": "player_away_defender",
+    "rig": "FootballPlayerRig",
+    "role": "defender",
+    "size_kb": 263.5,
+    "team": "away",
+    "triangles": 4602,
+    "vertices": 2542
+  },
+  "assets/players/player_away_winger_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.826,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.152
+      ],
+      "size": [
+        1.572,
+        1.826,
+        0.372
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "top_knot",
+    "is_goalkeeper": false,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "11",
+    "path": "assets/players/player_away_winger_high.glb",
+    "player_id": "player_away_winger",
+    "rig": "FootballPlayerRig",
+    "role": "winger",
+    "size_kb": 478.0,
+    "team": "away",
+    "triangles": 9078,
+    "vertices": 4891
+  },
+  "assets/players/player_away_winger_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.822,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.152
+      ],
+      "size": [
+        1.572,
+        1.822,
+        0.372
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "top_knot",
+    "is_goalkeeper": false,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "11",
+    "path": "assets/players/player_away_winger_low.glb",
+    "player_id": "player_away_winger",
+    "rig": "FootballPlayerRig",
+    "role": "winger",
+    "size_kb": 136.6,
+    "team": "away",
+    "triangles": 1964,
+    "vertices": 1115
+  },
+  "assets/players/player_away_winger_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.826,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.152
+      ],
+      "size": [
+        1.572,
+        1.826,
+        0.372
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "top_knot",
+    "is_goalkeeper": false,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "11",
+    "path": "assets/players/player_away_winger_medium.glb",
+    "player_id": "player_away_winger",
+    "rig": "FootballPlayerRig",
+    "role": "winger",
+    "size_kb": 269.3,
+    "team": "away",
+    "triangles": 4734,
+    "vertices": 2615
+  },
+  "assets/players/player_base_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.833,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.123
+      ],
+      "size": [
+        1.572,
+        1.833,
+        0.343
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": false,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "7",
+    "path": "assets/players/player_base_high.glb",
+    "player_id": "player_base",
+    "rig": "FootballPlayerRig",
+    "role": "outfield_base",
+    "size_kb": 478.3,
+    "team": "home",
+    "triangles": 8902,
+    "vertices": 4794
+  },
+  "assets/players/player_base_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.832,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.124
+      ],
+      "size": [
+        1.572,
+        1.832,
+        0.344
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": false,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "7",
+    "path": "assets/players/player_base_low.glb",
+    "player_id": "player_base",
+    "rig": "FootballPlayerRig",
+    "role": "outfield_base",
+    "size_kb": 136.1,
+    "team": "home",
+    "triangles": 1908,
+    "vertices": 1082
+  },
+  "assets/players/player_base_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.833,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.122
+      ],
+      "size": [
+        1.572,
+        1.833,
+        0.342
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": false,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "7",
+    "path": "assets/players/player_base_medium.glb",
+    "player_id": "player_base",
+    "rig": "FootballPlayerRig",
+    "role": "outfield_base",
+    "size_kb": 267.9,
+    "team": "home",
+    "triangles": 4602,
+    "vertices": 2542
+  },
+  "assets/players/player_goalkeeper_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.794,
+        1.833,
+        0.22
+      ],
+      "min": [
+        -0.794,
+        -0.0,
+        -0.123
+      ],
+      "size": [
+        1.587,
+        1.833,
+        0.343
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": true,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots",
+      "Mat_GK_Gloves"
+    ],
+    "materials": 7,
+    "number": "1",
+    "path": "assets/players/player_goalkeeper_high.glb",
+    "player_id": "player_goalkeeper",
+    "rig": "FootballPlayerRig",
+    "role": "goalkeeper",
+    "size_kb": 452.9,
+    "team": "gk",
+    "triangles": 8794,
+    "vertices": 4688
+  },
+  "assets/players/player_goalkeeper_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.793,
+        1.832,
+        0.22
+      ],
+      "min": [
+        -0.793,
+        -0.0,
+        -0.124
+      ],
+      "size": [
+        1.587,
+        1.832,
+        0.344
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": true,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots",
+      "Mat_GK_Gloves"
+    ],
+    "materials": 7,
+    "number": "1",
+    "path": "assets/players/player_goalkeeper_low.glb",
+    "player_id": "player_goalkeeper",
+    "rig": "FootballPlayerRig",
+    "role": "goalkeeper",
+    "size_kb": 143.4,
+    "team": "gk",
+    "triangles": 1892,
+    "vertices": 1052
+  },
+  "assets/players/player_goalkeeper_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.794,
+        1.833,
+        0.22
+      ],
+      "min": [
+        -0.794,
+        -0.0,
+        -0.122
+      ],
+      "size": [
+        1.587,
+        1.833,
+        0.342
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "short_fade",
+    "is_goalkeeper": true,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots",
+      "Mat_GK_Gloves"
+    ],
+    "materials": 7,
+    "number": "1",
+    "path": "assets/players/player_goalkeeper_medium.glb",
+    "player_id": "player_goalkeeper",
+    "rig": "FootballPlayerRig",
+    "role": "goalkeeper",
+    "size_kb": 265.2,
+    "team": "gk",
+    "triangles": 4530,
+    "vertices": 2472
+  },
+  "assets/players/player_home_midfielder_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.837,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.123
+      ],
+      "size": [
+        1.572,
+        1.837,
+        0.343
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "curly_afro",
+    "is_goalkeeper": false,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "10",
+    "path": "assets/players/player_home_midfielder_high.glb",
+    "player_id": "player_home_midfielder",
+    "rig": "FootballPlayerRig",
+    "role": "midfielder",
+    "size_kb": 437.9,
+    "team": "home",
+    "triangles": 8902,
+    "vertices": 4794
+  },
+  "assets/players/player_home_midfielder_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.835,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.124
+      ],
+      "size": [
+        1.572,
+        1.835,
+        0.344
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "curly_afro",
+    "is_goalkeeper": false,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "10",
+    "path": "assets/players/player_home_midfielder_low.glb",
+    "player_id": "player_home_midfielder",
+    "rig": "FootballPlayerRig",
+    "role": "midfielder",
+    "size_kb": 133.2,
+    "team": "home",
+    "triangles": 1908,
+    "vertices": 1082
+  },
+  "assets/players/player_home_midfielder_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.835,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.122
+      ],
+      "size": [
+        1.572,
+        1.835,
+        0.342
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "curly_afro",
+    "is_goalkeeper": false,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "10",
+    "path": "assets/players/player_home_midfielder_medium.glb",
+    "player_id": "player_home_midfielder",
+    "rig": "FootballPlayerRig",
+    "role": "midfielder",
+    "size_kb": 254.9,
+    "team": "home",
+    "triangles": 4602,
+    "vertices": 2542
+  },
+  "assets/players/player_home_striker_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.83,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.131
+      ],
+      "size": [
+        1.572,
+        1.83,
+        0.351
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "medium_swept",
+    "is_goalkeeper": false,
+    "lod": "high",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "9",
+    "path": "assets/players/player_home_striker_high.glb",
+    "player_id": "player_home_striker",
+    "rig": "FootballPlayerRig",
+    "role": "striker",
+    "size_kb": 458.1,
+    "team": "home",
+    "triangles": 8902,
+    "vertices": 4794
+  },
+  "assets/players/player_home_striker_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.83,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.13
+      ],
+      "size": [
+        1.572,
+        1.83,
+        0.35
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "medium_swept",
+    "is_goalkeeper": false,
+    "lod": "low",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "9",
+    "path": "assets/players/player_home_striker_low.glb",
+    "player_id": "player_home_striker",
+    "rig": "FootballPlayerRig",
+    "role": "striker",
+    "size_kb": 134.8,
+    "team": "home",
+    "triangles": 1908,
+    "vertices": 1082
+  },
+  "assets/players/player_home_striker_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        0.786,
+        1.83,
+        0.22
+      ],
+      "min": [
+        -0.786,
+        -0.0,
+        -0.13
+      ],
+      "size": [
+        1.572,
+        1.83,
+        0.35
+      ]
+    },
+    "bones": 23,
+    "category": "players",
+    "hair_style": "medium_swept",
+    "is_goalkeeper": false,
+    "lod": "medium",
+    "material_slots": [
+      "Mat_Skin",
+      "Mat_Hair",
+      "Mat_Jersey",
+      "Mat_Shorts",
+      "Mat_Socks",
+      "Mat_Boots"
+    ],
+    "materials": 6,
+    "number": "9",
+    "path": "assets/players/player_home_striker_medium.glb",
+    "player_id": "player_home_striker",
+    "rig": "FootballPlayerRig",
+    "role": "striker",
+    "size_kb": 262.6,
+    "team": "home",
+    "triangles": 4602,
+    "vertices": 2542
+  },
+  "assets/stadium/ad_boards_ring_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        34.193,
+        0.96,
+        23.993
+      ],
+      "min": [
+        -34.193,
+        0.0,
+        -23.993
+      ],
+      "size": [
+        68.385,
+        0.96,
+        47.985
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_high.glb",
+    "size_kb": 1778.6,
+    "triangles": 2512,
+    "vertices": 1920
+  },
+  "assets/stadium/ad_boards_ring_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        33.66,
+        0.96,
+        23.46
+      ],
+      "min": [
+        -33.66,
+        0.0,
+        -23.46
+      ],
+      "size": [
+        67.32,
+        0.96,
+        46.92
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_low.glb",
+    "size_kb": 230.8,
+    "triangles": 232,
+    "vertices": 400
+  },
+  "assets/stadium/ad_boards_ring_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        34.193,
+        0.96,
+        23.993
+      ],
+      "min": [
+        -34.193,
+        0.0,
+        -23.993
+      ],
+      "size": [
+        68.385,
+        0.96,
+        47.985
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 2,
+    "path": "assets/stadium/ad_boards_ring_medium.glb",
+    "size_kb": 712.1,
+    "triangles": 1012,
+    "vertices": 920
+  },
+  "assets/stadium/floodlight_tower_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.2
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.822
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_high.glb",
+    "size_kb": 1493.0,
+    "triangles": 1908,
+    "vertices": 1336
+  },
+  "assets/stadium/floodlight_tower_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.05
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.672
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_low.glb",
+    "size_kb": 187.2,
+    "triangles": 106,
+    "vertices": 72
+  },
+  "assets/stadium/floodlight_tower_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.37,
+        26.078,
+        1.622
+      ],
+      "min": [
+        -2.37,
+        0.0,
+        -1.2
+      ],
+      "size": [
+        4.74,
+        26.078,
+        2.822
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 3,
+    "path": "assets/stadium/floodlight_tower_medium.glb",
+    "size_kb": 544.1,
+    "triangles": 336,
+    "vertices": 252
+  },
+  "assets/stadium/player_tunnel_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/stadium/player_tunnel_high.glb",
+    "size_kb": 1516.1,
+    "triangles": 2236,
+    "vertices": 1560
+  },
+  "assets/stadium/player_tunnel_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/player_tunnel_low.glb",
+    "size_kb": 206.0,
+    "triangles": 384,
+    "vertices": 288
+  },
+  "assets/stadium/player_tunnel_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.28,
+        3.19,
+        0.03
+      ],
+      "min": [
+        -2.28,
+        0.0,
+        -4.5
+      ],
+      "size": [
+        4.56,
+        3.19,
+        4.53
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/stadium/player_tunnel_medium.glb",
+    "size_kb": 578.6,
+    "triangles": 824,
+    "vertices": 592
+  },
+  "assets/stadium/scoreboard_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -1.45
+      ],
+      "size": [
+        12.9,
+        12.57,
+        2.0
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_high.glb",
+    "size_kb": 1443.5,
+    "triangles": 518,
+    "vertices": 348
+  },
+  "assets/stadium/scoreboard_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -0.85
+      ],
+      "size": [
+        12.9,
+        12.57,
+        1.4
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_low.glb",
+    "size_kb": 210.0,
+    "triangles": 110,
+    "vertices": 76
+  },
+  "assets/stadium/scoreboard_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        6.45,
+        12.57,
+        0.55
+      ],
+      "min": [
+        -6.45,
+        0.0,
+        -1.45
+      ],
+      "size": [
+        12.9,
+        12.57,
+        2.0
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 4,
+    "path": "assets/stadium/scoreboard_medium.glb",
+    "size_kb": 592.7,
+    "triangles": 374,
+    "vertices": 252
+  },
+  "assets/stadium/stadium_large_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.725,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_high.glb",
+    "size_kb": 4375.2,
+    "triangles": 36810,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 28788
+  },
+  "assets/stadium/stadium_large_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.724,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_low.glb",
+    "size_kb": 731.2,
+    "triangles": 6362,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 6212
+  },
+  "assets/stadium/stadium_large_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        62.0,
+        43.725,
+        54.0
+      ],
+      "min": [
+        -62.0,
+        -0.291,
+        -54.0
+      ],
+      "size": [
+        124.0,
+        44.015,
+        108.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_large_medium.glb",
+    "size_kb": 1910.2,
+    "triangles": 16370,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 14132
+  },
+  "assets/stadium/stadium_medium_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_high.glb",
+    "size_kb": 3912.9,
+    "triangles": 30048,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 22880
+  },
+  "assets/stadium/stadium_medium_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_low.glb",
+    "size_kb": 611.2,
+    "triangles": 4608,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 4368
+  },
+  "assets/stadium/stadium_medium_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        51.21,
+        30.578,
+        42.0
+      ],
+      "min": [
+        -51.21,
+        -0.25,
+        -42.0
+      ],
+      "size": [
+        102.42,
+        30.828,
+        84.0
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_medium_medium.glb",
+    "size_kb": 1641.7,
+    "triangles": 12444,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 10456
+  },
+  "assets/stadium/stadium_small_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.65,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        92.25,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "high",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_high.glb",
+    "size_kb": 3391.8,
+    "triangles": 22424,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 16720
+  },
+  "assets/stadium/stadium_small_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.05,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        91.65,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "low",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_low.glb",
+    "size_kb": 529.2,
+    "triangles": 3408,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 3152
+  },
+  "assets/stadium/stadium_small_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        46.65,
+        26.078,
+        37.5
+      ],
+      "min": [
+        -45.6,
+        -0.25,
+        -38.2
+      ],
+      "size": [
+        92.25,
+        26.328,
+        75.7
+      ]
+    },
+    "category": "stadium",
+    "lod": "medium",
+    "materials": 10,
+    "path": "assets/stadium/stadium_small_medium.glb",
+    "size_kb": 1390.2,
+    "triangles": 8764,
+    "verification": {
+      "blocked_rays": [],
+      "broadcast_sightline_ok": true,
+      "pitch_clearance_ok": true,
+      "pitch_violations": 0
+    },
+    "vertices": 7192
+  },
+  "assets/stadium/team_bench_high.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "high",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_high.glb",
+    "size_kb": 1457.0,
+    "triangles": 1384,
+    "vertices": 960
+  },
+  "assets/stadium/team_bench_low.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "low",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_low.glb",
+    "size_kb": 209.5,
+    "triangles": 432,
+    "vertices": 304
+  },
+  "assets/stadium/team_bench_medium.glb": {
+    "bbox_godot_yup": {
+      "max": [
+        2.3,
+        2.218,
+        0.64
+      ],
+      "min": [
+        -2.3,
+        0.0,
+        -1.133
+      ],
+      "size": [
+        4.6,
+        2.218,
+        1.773
+      ]
+    },
+    "category": "stadium_prop",
+    "lod": "medium",
+    "materials": 3,
+    "path": "assets/stadium/team_bench_medium.glb",
+    "size_kb": 579.3,
+    "triangles": 846,
+    "vertices": 588
+  }
+}

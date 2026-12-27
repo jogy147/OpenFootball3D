@@ -41,7 +41,7 @@ func configure(players: Array[Player], ball: Ball) -> void:
 		tracks.append({"source": visual, "joints": joints, "paths": paths,
 			"rigs": rigs, "rig_paths": rig_paths, "proxy_rigs": [],
 			"proxy": null, "proxy_joints": [], "was_visible": true})
-	ball_source = ball.get_node_or_null("MeshInstance3D") as Node3D
+	ball_source = ball.get_replay_visual()
 	clear_history()
 
 func clear_history() -> void:
@@ -97,6 +97,8 @@ func begin_replay(parent: Node3D) -> bool:
 		# No game logic or rig builder on the render copy.
 		proxy.set_script(null)
 		proxy.process_mode = Node.PROCESS_MODE_DISABLED
+		for ap in proxy.find_children("*","AnimationPlayer",true,false):
+			ap.active = false
 		replay_root.add_child(proxy)
 		var joints: Array[Node3D] = []
 		for path in track.paths:

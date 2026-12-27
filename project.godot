@@ -11,8 +11,8 @@ config_version=5
 [application]
 
 config/name="OpenFootball3D"
-config/description="3D-Fußballspiel mit Karrieremodus (Version 1.4 - Xbox-Controller, Torjubel und Replay)"
-config/version="1.4.0"
+config/description="3D-Fußballspiel mit Karrieremodus (Version 1.6 - Ballbesitz, Dribbling und Zweikämpfe)"
+config/version="1.6.0"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="OpenFootball3D"
 run/main_scene="res://scenes/main.tscn"

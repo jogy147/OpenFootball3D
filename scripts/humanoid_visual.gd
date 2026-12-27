@@ -31,6 +31,104 @@ var mat_shorts: StandardMaterial3D
 var mat_socks: StandardMaterial3D
 var mat_boots: StandardMaterial3D
 var mat_ring: StandardMaterial3D
+const Art = preload("res://scripts/football_art.gd")
+var art_model: Node3D
+var art_animation: AnimationPlayer
+var art_rig: Skeleton3D
+var art_variant := ""
+var art_lod := "low"
+var art_clip := ""
+var art_action_remaining := 0.0
+var kit_jersey := Color.WHITE
+var kit_shorts := Color.WHITE
+var kit_socks := Color.WHITE
+var kit_number := 9
+
+func set_art_variant(team: String, role: String, number: int, lod: String = "") -> void:
+	if not lod.is_empty():
+		art_lod = lod
+	var variant := "player_base"
+	if role == "GK":
+		variant = "player_goalkeeper"
+	elif team == "Home":
+		variant = "player_home_striker" if role == "ST" else ("player_home_midfielder" if number % 2 == 0 else "player_base")
+	else:
+		variant = "player_away_defender" if role == "DEF" else "player_away_winger"
+	if is_instance_valid(art_model) and art_variant == variant + "_" + art_lod:
+		return
+	var model := Art.instantiate("res://assets/players/%s_%s.glb" % [variant,art_lod])
+	if model == null:
+		return
+	if is_instance_valid(art_model):
+		remove_child(art_model)
+		art_model.queue_free()
+	art_model = model
+	art_model.name = "BlenderPlayer"
+	# Model looks along +Z, gameplay forward is -Z.
+	art_model.rotation.y = PI
+	add_child(art_model)
+	art_variant = variant + "_" + art_lod
+	var rigs := model.find_children("*","Skeleton3D",true,false)
+	art_rig = rigs[0] as Skeleton3D if not rigs.is_empty() else null
+	art_animation = Art.bind_animation(model)
+	art_clip = ""
+	art_action_remaining = 0.0
+	torso_pivot.hide()
+	_apply_art_kit()
+	_play_art("idle")
+	if art_animation != null:
+		art_animation.advance(0.0)
+
+func _apply_art_kit() -> void:
+	if not is_instance_valid(art_model):
+		return
+	for node in art_model.find_children("*","MeshInstance3D",true,false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		for i in range(mesh.mesh.get_surface_count()):
+			var mat := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null:
+				continue
+			var key := String(mat.resource_name)
+			if not ("Jersey" in key or "Shorts" in key or "Socks" in key):
+				continue
+			var own := mat.duplicate() as StandardMaterial3D
+			if "Jersey" in key:
+				own.albedo_texture = Art.jersey_texture(kit_jersey,kit_number)
+				own.albedo_color = Color.WHITE
+			elif "Shorts" in key:
+				own.albedo_texture = null
+				own.albedo_color = kit_shorts
+			else:
+				own.albedo_texture = null
+				own.albedo_color = kit_socks
+			mesh.set_surface_override_material(i,own)
+
+func _play_art(clip: String, force: bool = false) -> void:
+	if art_animation == null or not art_animation.has_animation(clip):
+		return
+	if art_clip == clip and not force:
+		return
+	art_clip = clip
+	art_animation.play(clip,0.12 if not force else 0.0)
+
+func trigger_art_action(clip: String) -> void:
+	if art_animation != null and art_animation.has_animation(clip):
+		art_action_remaining = art_animation.get_animation(clip).length
+		_play_art(clip,true)
+		art_animation.advance(0.0)
+
+func _update_art(delta: float, speed: float) -> void:
+	if art_animation == null:
+		return
+	if art_action_remaining > 0.0:
+		art_action_remaining = maxf(0.0, art_action_remaining-delta)
+	else:
+		var next := "idle" if speed < 0.25 else ("walk" if speed < 2.5 else ("jog" if speed < 5.7 else "sprint"))
+		_play_art(next)
+	art_animation.advance(delta)
+
 
 
 func _ready() -> void:
@@ -274,6 +372,11 @@ func apply_kit(
 ) -> void:
 	if mat_jersey == null:
 		_init_materials()
+	kit_jersey = jersey_col
+	kit_shorts = shorts_col
+	kit_socks = socks_col
+	kit_number = shirt_num
+	_apply_art_kit()
 	mat_jersey.albedo_color = jersey_col
 	mat_shorts.albedo_color = shorts_col
 	mat_socks.albedo_color = socks_col
@@ -296,18 +399,21 @@ func set_active_indicator(is_active: bool, ring_color: Color = Color(1.0, 0.88, 
 
 
 func trigger_pass_anim() -> void:
+	trigger_art_action("pass_short")
 	current_state = AnimState.PASS
 	action_timer = 0.0
 	action_duration = 0.26
 
 
 func trigger_shoot_anim() -> void:
+	trigger_art_action("shoot_power")
 	current_state = AnimState.SHOOT
 	action_timer = 0.0
 	action_duration = 0.38
 
 
 func update_animation(delta: float, horizontal_speed: float) -> void:
+	_update_art(delta, horizontal_speed)
 	if torso_pivot == null:
 		return
 
@@ -377,6 +483,10 @@ func update_animation(delta: float, horizontal_speed: float) -> void:
 # Lightweight fallback celebration; imported rigs can replace the visual
 # implementation without changing the match state machine.
 func celebrate_pose(time: float, intensity: float = 1.0) -> void:
+	if art_animation != null:
+		var clip := "celebrate_knee_slide" if intensity >= 0.95 else "celebrate_fist_pump"
+		_play_art(clip)
+		art_animation.seek(minf(time,art_animation.get_animation(clip).length-0.01),true)
 	var raise_amount := clampf(time * 4.0, 0.0, 1.0) * intensity
 	var wave := sin(time * 8.0) * 0.14
 	left_arm_pivot.rotation = Vector3(-0.2, 0.0, -(2.35 + wave) * raise_amount)
@@ -390,6 +500,10 @@ func celebrate_pose(time: float, intensity: float = 1.0) -> void:
 
 
 func reset_presentation_pose() -> void:
+	art_action_remaining = 0.0
+	if art_animation != null:
+		_play_art("idle",true)
+		art_animation.advance(0.0)
 	current_state = AnimState.IDLE
 	for pivot in [torso_pivot, head_pivot, left_arm_pivot, right_arm_pivot,
 			left_leg_pivot, right_leg_pivot, left_knee_pivot, right_knee_pivot]:

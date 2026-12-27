@@ -1,0 +1,36 @@
+{
+  "assets/animations/football_animations_library.glb": {
+    "animation_count": 18,
+    "animations": [
+      "idle",
+      "walk",
+      "jog",
+      "sprint",
+      "turn_left",
+      "turn_right",
+      "pass_short",
+      "shoot_power",
+      "cross_corner",
+      "throw_in",
+      "tackle_slide",
+      "header_jump",
+      "gk_save_dive_left",
+      "gk_save_dive_right",
+      "gk_catch_high",
+      "celebrate_knee_slide",
+      "celebrate_fist_pump",
+      "disappointment"
+    ],
+    "bbox_godot_yup": null,
+    "bone_count": 23,
+    "category": "animations",
+    "fps": 30,
+    "lod": "shared",
+    "materials": 0,
+    "path": "assets/animations/football_animations_library.glb",
+    "rig_name": "FootballPlayerRig",
+    "size_kb": 408.3,
+    "triangles": 0,
+    "vertices": 0
+  }
+}

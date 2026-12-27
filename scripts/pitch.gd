@@ -9,6 +9,54 @@ class_name Pitch
 @export var goal_depth: float = 2.0
 
 var stadium_root: Node3D = null
+const Art = preload("res://scripts/football_art.gd")
+var art_root: Node3D
+var art_stadium: Node3D
+var art_lod := "low"
+var art_size := "medium"
+var show_stadium := true
+
+func apply_art(lod: String, stadium_size: String) -> bool:
+	var root := Node3D.new()
+	root.name = "BlenderPitch"
+	var field := Art.instantiate("res://assets/pitch/pitch_60x40_%s.glb" % lod)
+	var left := Art.instantiate("res://assets/pitch/goal_%s.glb" % lod)
+	var right := Art.instantiate("res://assets/pitch/goal_%s.glb" % lod)
+	var stadium := Art.instantiate("res://assets/stadium/stadium_%s_%s.glb" % [stadium_size,lod])
+	if field == null or left == null or right == null or stadium == null:
+		for node in [field,left,right,stadium,root]:
+			if node != null: node.free()
+		return false
+	root.add_child(field)
+	left.position.x = -pitch_length/2.0
+	root.add_child(left)
+	right.position.x = pitch_length/2.0
+	right.rotation.y = PI
+	root.add_child(right)
+	for x in [-pitch_length/2.0,pitch_length/2.0]:
+		for z in [-pitch_width/2.0,pitch_width/2.0]:
+			var flag := Art.instantiate("res://assets/pitch/corner_flag_%s.glb" % lod)
+			if flag != null:
+				flag.position = Vector3(x,0,z)
+				root.add_child(flag)
+	root.add_child(stadium)
+	if is_instance_valid(art_root):
+		remove_child(art_root)
+		art_root.queue_free()
+	# Hide legacy renderer only. CollisionShape3D children remain exactly as before.
+	for child in get_children():
+		if child is MeshInstance3D or (child is Node3D and child.name in ["GoalLeft","GoalRight","StadiumRoot"]):
+			child.hide()
+	if stadium_root != null:
+		stadium_root.hide()
+	art_root = root
+	add_child(root)
+	art_stadium = stadium
+	art_stadium.visible = show_stadium
+	art_lod = lod
+	art_size = stadium_size
+	return true
+
 
 
 func _ready() -> void:
@@ -20,10 +68,14 @@ func _ready() -> void:
 	_build_goal(-pitch_length * 0.5, -1.0, "GoalLeft")
 	_build_goal(pitch_length * 0.5, 1.0, "GoalRight")
 	_build_stadium_tribunes()
+	apply_art(art_lod, art_size)
 
 
 func set_stadium_details_visible(show_details: bool) -> void:
-	if stadium_root != null:
+	show_stadium = show_details
+	if art_stadium != null:
+		art_stadium.visible = show_details
+	elif stadium_root != null:
 		stadium_root.visible = show_details
 
 

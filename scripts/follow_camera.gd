@@ -5,8 +5,8 @@ class_name FollowCamera
 @export var ball_path: NodePath
 @export var base_offset: Vector3 = Vector3(0.0, 14.5, 19.5)
 @export var zoom_scale: float = 1.0
-@export var smooth_speed: float = 3.5
-@export var ball_weight: float = 0.70
+@export var smooth_speed: float = 2.2
+@export var ball_weight: float = 0.60
 @export var max_x_pan: float = 23.0
 @export var max_z_pan: float = 9.5
 
@@ -54,6 +54,6 @@ func _physics_process(delta: float) -> void:
 	var desired_position := clamped_focus + base_offset * dynamic_zoom
 	global_position = global_position.lerp(desired_position, clampf(smooth_speed * delta, 0.0, 1.0))
 
-	var look_target := Vector3(clamped_focus.x, 0.5, focus_pos.z * 0.35)
+	var look_target := global_position - base_offset * dynamic_zoom + Vector3(0.0, 0.5, 0.0)
 	if global_position.distance_squared_to(look_target) > 0.01:
 		look_at(look_target, Vector3.UP)

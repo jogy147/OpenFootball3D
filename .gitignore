@@ -25,3 +25,18 @@ mono_crash.*.json
 *.exe
 # Uncomment if your project does not version PCK files as runtime dependencies.
 # *.pck
+
+# Imported GLB auxiliary data is generated locally by Godot.
+*.uid
+*.import
+assets/pitch/*.png
+assets/stadium/*.png
+assets/players/*.png
+assets/animations/*.png
+assets/textures/**/_lod_*/
+__pycache__/
+*.pyc
+*.pyo
+*.blend1
+*.blend2
+renders/*.png

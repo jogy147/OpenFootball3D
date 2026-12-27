@@ -64,7 +64,7 @@ func _run() -> void:
 	replay.apply_frame(replay.duration())
 	if not require_ok(replay.ball_proxy.global_position.is_equal_approx(last) and first.distance_to(last) > 1.0, "Replay reconstructs actual goal scene, not synthetic shot"): return
 	var scorer_track := main.home_players.find(scorer)
-	var proxy_rig: Skeleton3D = replay.tracks[scorer_track].proxy_rigs[0]
+	var proxy_rig: Skeleton3D = replay.tracks[scorer_track].proxy.get_node("FootballPlayerRigTest") as Skeleton3D
 	if not require_ok(proxy_rig.get_bone_count() == 23 and proxy_rig.get_bone_pose_rotation(12).is_equal_approx(Quaternion(Vector3.RIGHT, 1.1)), "23-bone skeleton pose captured at goal"): return
 	replay.apply_frame(0.0)
 	if not require_ok(proxy_rig.get_bone_pose_rotation(12).is_equal_approx(Quaternion(Vector3.RIGHT, 0.3)), "23-bone skeleton pose reconstructed at start"): return

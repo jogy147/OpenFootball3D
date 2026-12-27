@@ -175,3 +175,58 @@ godot --headless --path . --fixed-fps 60 -s res://tests/verify_controller_v14.gd
 Der Controller-Zweig basiert auf Gameplay 1.3, enthält alle bisherigen
 Gameplay- und Replay-Verbesserungen und wartet weiterhin auf die getrennten
 AGY-Blender-Assets.
+
+## Gameplay 1.5 – Blender-Grafik / Integration von AGY
+
+- Importierte Originalmodelle für Spielfeld, Tore, Ball, vier Eckfahnen,
+  drei Stadien und 22 Spieler mit je 23 Knochen.
+- Grafikqualität Niedrig/Mittel/Hoch und Stadion Klein/Mittel/Groß im Menü.
+  Niedrig (Intel-Profil) ist der Standard, Schatten standardmäßig aus.
+- Separater Grafik-Layer: alle bestehenden Kollisionen, Regeln, Karriere,
+  Steuerung und der Original-Savepfad bleiben erhalten. Die visuelle
+  Ballgröße entspricht absichtlich der bisher getesteten Kollision
+  (Radius 0,22 m, Modellradius 0,11 m).
+- Gemeinsame Animationsbibliothek, Idle/Walk/Jog/Sprint, Pass/Schuss,
+  Zweikampf, Sprung, Ecke/Einwurf sowie Torjubel. Animation läuft manuell
+  mit der Physikzeit; Replay reproduziert echte Knochenposen.
+- Vereine erhalten dynamische Farben und individuelle Rückennummern.
+  Die Trikottextur wird aus der dokumentierten UV-Belegung neu erzeugt;
+  ursprüngliche AGY-Texturen bleiben vollständig im Asset-Verzeichnis.
+- Die alte prozedurale Grafik bleibt als unsichtbarer Fallback erhalten.
+- AGYs Showcase separat: `godot --path . res://scenes/graphics_showcase.tscn`.
+
+### Verifikation
+
+```bash
+export XDG_DATA_HOME="$(mktemp -d)"
+export XDG_CONFIG_HOME="$(mktemp -d)"
+godot --headless --path . --editor --import --quit
+for t in verify_blender_assets verify_art_gameplay_v15 verify_v01 verify_gameplay_v12 verify_goal_replay_v13 verify_controller_v14; do
+  godot --headless --path . --fixed-fps 60 -s res://tests/$t.gd || break
+done
+```
+
+Alle sechs Suiten wurden mit Godot 4.7.2 erfolgreich ausgeführt.
+AGYs 186 Asset-Prüfungen wurden erneut ausgeführt und bestanden. Die neue
+Suite verifiziert 22 echte Skeleton3D-Modelle, Materialwechsel, Animation,
+Replay und Grafikstufen. Weitere Regressionen umfassen 100 Eckbälle,
+Karriere und Controller-Eingaben. Ein integrierter grafischer Test war
+in der aktuellen Sitzung wegen fehlendem Zugriff auf X11/Wayland nicht
+möglich. AGYs Showcase-Renderings sind nicht das laufende Match.
+Noch offen: sichtbare Qualitätsprüfung am Laptop, echtes Controllergerät,
+dynamisches Stadion-Scoreboard, zusätzliche Torwart-Aktionslogik,
+Sound, Performanceoptimierung. Laufanimationen sind aktuell per
+Geschwindigkeit geschaltet (kurze Überblendung), keine AnimationTree-
+BlendSpace-Implementation.
+
+## Gameplay 1.6 – Ballbesitz statt Balljagd
+
+- Grundtempo ca. 24 % geringer, langsamere Beschleunigung, weichere Drehung und Kamera.
+- Genau ein Ballbesitzer; physikalische Führung in Fußnähe, auch beim Drehen und Anhalten. Pass und Schuss lösen den Ballbesitz auf.
+- Gezielter Zweikampf (F/L bzw. X): Distanz, Blickrichtung, Ballzugang, Abschirmen und kurze Erholungszeit. Keine automatischen Impulse durch fremde Spieler.
+- Pro Mannschaft höchstens ein ausgewählter Pressingspieler; bei eigenem Ballbesitz halten Mitspieler ihre Formation. Passwahl berücksichtigt freie Passwege und Abstand zum Gegner.
+- KI trägt den Ball bewusst, reagiert auf Druck und sucht bei Pässen einen Empfänger; keine sofortigen automatischen Torschüsse bei jedem Kontakt.
+- HUD zeigt den aktuellen Besitzer bzw. freien Ball.
+- Steuerung, Regeln, Karriere, Grafik und Speicherpfad wie in v1.5.
+- Tests: verify_possession_v16.gd und verify_ai_flow_v16.gd sowie bisherige Regressionen.
+- Einschränkungen: Dribbling ist ein physikalisches Spielsystem, noch keine individuelle Fußkontakt-Animation. Die Zweikampflogik ist noch kein vollständiges Foul-/Schiedsrichtersystem. Menschliche Spieltests sind weiterhin erforderlich.

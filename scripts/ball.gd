@@ -11,6 +11,53 @@ var spawn_position: Vector3 = Vector3(0.0, 0.45, 0.0)
 var last_touch_team: String = "Home"
 var last_touch_player: Node3D = null
 var restart_touch_lock: float = 0.0
+# A single owner, independent of last touch (which is needed for the rules).
+var controlled_by: Node3D = null
+var possession_age := 0.0
+var possession_lock := 0.0
+var pickup_lock := 0.0
+var intended_receiver: Node3D = null
+
+func take_control(owner: Node3D) -> void:
+	controlled_by = owner
+	possession_age = 0.0
+	possession_lock = 1.05
+	intended_receiver = null
+	last_touch_player = owner
+	last_touch_team = owner.get("team_side")
+	sleeping = false
+	linear_velocity = Vector3.ZERO
+
+func release_control(wait: float = 0.20) -> void:
+	controlled_by = null
+	possession_age = 0.0
+	possession_lock = 0.0
+	pickup_lock = wait
+	intended_receiver = null
+
+const Art = preload("res://scripts/football_art.gd")
+var art_ball: Node3D
+
+func apply_art(lod: String) -> bool:
+	var model := Art.instantiate("res://assets/pitch/football_%s.glb" % lod)
+	if model == null:
+		return false
+	if is_instance_valid(art_ball):
+		remove_child(art_ball)
+		art_ball.queue_free()
+	art_ball = model
+	art_ball.name = "BlenderBall"
+	# Existing gameplay radius is 0.22m; model radius 0.11m.
+	# Scale only the render mesh to preserve all proven gameplay physics.
+	art_ball.scale = Vector3.ONE * (radius / 0.11)
+	add_child(art_ball)
+	var fallback := get_node_or_null("MeshInstance3D") as Node3D
+	if fallback != null: fallback.hide()
+	return true
+
+func get_replay_visual() -> Node3D:
+	return art_ball if is_instance_valid(art_ball) else get_node_or_null("MeshInstance3D") as Node3D
+
 
 
 func _ready() -> void:
@@ -70,9 +117,15 @@ func _ready() -> void:
 			p_mesh.position = d * (radius * 0.72)
 			mesh_inst.add_child(p_mesh)
 
+	apply_art("low")
+
 
 func _physics_process(delta: float) -> void:
 	restart_touch_lock = maxf(0.0, restart_touch_lock - delta)
+	pickup_lock = maxf(0.0, pickup_lock - delta)
+	possession_lock = maxf(0.0, possession_lock - delta)
+	if is_instance_valid(controlled_by):
+		possession_age += delta
 	# Prevent unrealistic ball velocities or falling below ground
 	if linear_velocity.length() > max_ball_speed:
 		linear_velocity = linear_velocity.normalized() * max_ball_speed
@@ -81,6 +134,7 @@ func _physics_process(delta: float) -> void:
 
 
 func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
+	release_control()
 	var dir_norm := direction.normalized()
 	if not dir_norm.is_finite() or dir_norm.length_squared() < 0.0001:
 		dir_norm = Vector3(1.0, 0.0, 0.0)
@@ -94,6 +148,7 @@ func kick(direction: Vector3, power: float, upward_lift: float = 0.0) -> void:
 
 func reset_ball(new_position: Vector3 = spawn_position) -> void:
 	restart_touch_lock = 0.0
+	release_control(0.0)
 	sleeping = false
 	PhysicsServer3D.body_set_state(
 		get_rid(),

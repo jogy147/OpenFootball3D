@@ -64,6 +64,9 @@ var home_players: Array[Player] = []
 var away_players: Array[Player] = []
 var active_player: Player = null
 var last_switch_msec: int = 0
+var pressing_players: Dictionary = {}
+var press_refresh := 0.0
+var press_owner: Node3D = null
 
 @onready var pitch: Pitch = $Pitch
 @onready var ball: Ball = $Ball
@@ -84,6 +87,17 @@ const CONTROLLER_HINT := "[LS/Steuerkreuz] Laufen | [RB/RT] Sprint | [A] Pass | 
 
 
 func _ready() -> void:
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.52,0.68,0.83)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.88,0.92,1.0)
+	env.ambient_light_energy = 0.42
+	world.environment = env
+	add_child(world)
+	var sun := get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	if sun != null: sun.light_energy = 1.15
 	_setup_hud_extensions()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_setup_teams_and_players()
@@ -310,6 +324,7 @@ func _setup_hud_extensions() -> void:
 		career_menu.quick_sim_match_requested.connect(_on_quick_sim_career_match)
 		career_menu.friendly_match_requested.connect(_on_start_friendly_match)
 		career_menu.graphics_settings_changed.connect(_on_graphics_settings_changed)
+		career_menu.asset_quality_changed.connect(_on_asset_quality_changed)
 		career_menu.goal_replay_changed.connect(func(enabled: bool) -> void: goal_presentation_enabled = enabled)
 		career_menu.match_duration_changed.connect(func(minutes: int) -> void:
 			match_speed_minutes_per_sec = 90.0 / (float(minutes) * 60.0)
@@ -334,6 +349,15 @@ func _on_career_menu_visibility_changed() -> void:
 	if info_label != null:
 		info_label.visible = not menu_open
 
+
+func _on_asset_quality_changed(lod: String, stadium_size: String) -> void:
+	if _is_goal_presentation():
+		return
+	pitch.apply_art(lod,stadium_size)
+	ball.apply_art(lod)
+	for p in home_players + away_players:
+		p.visual.set_art_variant(p.team_side,p.role,p.shirt_number,lod)
+	goal_presentation.configure(home_players+away_players,ball)
 
 func _on_graphics_settings_changed(_preset: String, show_stadium: bool, shadows_on: bool, cam_zoom: float) -> void:
 	if pitch != null:
@@ -692,31 +716,127 @@ func find_best_pass_target(passer: Player) -> Player:
 			continue
 		var dir := diff / dist
 		var align := fwd.dot(dir)
-		if align < -0.15:
+		if align < -0.75:
 			continue
-		var score := align * 14.0 - absf(dist - 10.0) * 0.45
+		var opponents := away_players if passer.team_side == "Home" else home_players
+		var lane_clearance := 6.0
+		for opponent in opponents:
+			var offset := opponent.global_position - my_pos
+			offset.y = 0.0
+			var along := offset.dot(dir)
+			if along > 0.6 and along < dist:
+				lane_clearance = minf(lane_clearance, (offset - dir * along).length())
+		var receiver_space := nearest_opponent_distance(mate)
+		if lane_clearance < 0.8 or receiver_space < 0.85:
+			continue
+		var advance := diff.x * (1.0 if passer.team_side == "Home" else -1.0)
+		var score := align * 5.0 - absf(dist - 8.0) * 0.5 + minf(receiver_space, 5.0) * 1.6 + lane_clearance * 1.2 + clampf(advance, -8.0, 10.0) * 0.3
 		if score > best_score:
 			best_score = score
 			best_mate = mate
 	return best_mate
 
 
+func nearest_opponent_distance(p: Player) -> float:
+	var distance := 99.0
+	for opponent in (away_players if p.team_side == "Home" else home_players):
+		var diff := opponent.global_position - p.global_position
+		diff.y = 0.0
+		distance = minf(distance, diff.length())
+	return distance
+
+
+func dribble_escape(p: Player) -> Vector3:
+	var nearest: Player = null
+	var best := 5.0
+	var attack_x := 1.0 if p.team_side == "Home" else -1.0
+	for opponent in (away_players if p.team_side == "Home" else home_players):
+		var gap := opponent.global_position - p.global_position
+		gap.y = 0.0
+		if gap.x * attack_x < -0.5: continue
+		if gap.length() < best:
+			best = gap.length()
+			nearest = opponent
+	if nearest == null: return Vector3.ZERO
+	var side := signf(p.global_position.z - nearest.global_position.z)
+	if absf(p.global_position.z - nearest.global_position.z) < 0.2:
+		side = -1.0 if p.global_position.z > 0.0 else 1.0
+	return Vector3(0.0, 0.0, side * clampf((5.0 - best) / 2.5, 0.0, 1.0))
+
+
 func is_closest_chaser(candidate: Player) -> bool:
-	if ball == null:
-		return false
-	var team_list := home_players if candidate.team_side == "Home" else away_players
-	var closest: Player = null
-	var best_dist := 99999.0
-	for p in team_list:
-		if p == null or p.role == "GK" or p.is_human_controlled:
+	return pressing_players.get(candidate.team_side) == candidate
+
+
+func _update_possession(delta: float) -> void:
+	var holder := ball.controlled_by as Player
+	if holder != null:
+		var gap := ball.global_position - holder.global_position
+		gap.y = 0.0
+		if gap.length() > 2.0 or ball.global_position.y > 0.8 or holder.is_jumping:
+			ball.release_control(0.18)
+			holder = null
+		else:
+			# Physical ball stays on the grass; a bounded velocity servo guides
+			# it near the leading foot, without teleportation or random kicks.
+			var run := Vector3(holder.velocity.x, 0.0, holder.velocity.z)
+			var lead := 0.65 + minf(run.length() * 0.045, 0.22)
+			var target := holder.global_position + holder.facing_direction * lead
+			var correction := target - ball.global_position
+			correction.y = 0.0
+			var desired := (run + correction * 8.0).limit_length(7.5)
+			var old := Vector3(ball.linear_velocity.x, 0.0, ball.linear_velocity.z)
+			var adjusted := old.move_toward(desired, 35.0 * delta)
+			ball.linear_velocity = Vector3(adjusted.x, minf(ball.linear_velocity.y, 0.1), adjusted.z)
+			ball.angular_velocity = Vector3(adjusted.z, 0.0, -adjusted.x) / ball.radius
+	if holder == null and ball.pickup_lock <= 0.0 and ball.restart_touch_lock <= 0.0 and ball.global_position.y < 0.78:
+		var best: Player = null
+		var best_score := INF
+		for p in home_players + away_players:
+			if (not p.ai_enabled and not p.is_human_controlled) or p.is_jumping:
+				continue
+			var gap := ball.global_position - p.global_position
+			gap.y = 0.0
+			var dist := gap.length()
+			var relative := ball.linear_velocity - p.velocity
+			relative.y = 0.0
+			var receiving := p == ball.intended_receiver
+			if dist > (1.25 if receiving else 1.05) or relative.length() > (16.0 if receiving else 13.0):
+				continue
+			if not receiving and dist > 0.30 and p.facing_direction.dot(gap.normalized()) < -0.18:
+				continue
+			var quality := dist - p.attr_ball_control * 0.002 + relative.length() * 0.025
+			if quality < best_score:
+				best_score = quality
+				best = p
+		if best != null:
+			ball.take_control(best)
+			holder = best
+	press_refresh -= delta
+	if press_refresh > 0.0 and press_owner == holder:
+		return
+	press_owner = holder
+	press_refresh = 0.65
+	for side in ["Home", "Away"]:
+		if holder != null and holder.team_side == side:
+			pressing_players.erase(side)
 			continue
-		var d := Vector2(p.global_position.x, p.global_position.z).distance_to(
-			Vector2(ball.global_position.x, ball.global_position.z)
-		)
-		if d < best_dist:
-			best_dist = d
-			closest = p
-	return closest == candidate
+		var team := home_players if side == "Home" else away_players
+		var previous: Player = pressing_players.get(side)
+		var best: Player = null
+		var best_distance := INF
+		for p in team:
+			if p.role == "GK" or not p.ai_enabled:
+				continue
+			var distance := Vector2(p.global_position.x - ball.global_position.x, p.global_position.z - ball.global_position.z).length()
+			if p.is_human_controlled and distance > 4.0:
+				continue
+			# Hysteresis prevents three players repeatedly trading the pressing job.
+			var cost := distance - (1.6 if p == previous else 0.0) - (6.0 if p == ball.intended_receiver else 0.0)
+			if cost < best_distance:
+				best_distance = cost
+				best = p
+		pressing_players[side] = best
 
 
 # ==============================================================================
@@ -732,6 +852,7 @@ func _physics_process(delta: float) -> void:
 
 	match match_state:
 		MatchState.PLAYING:
+			_update_possession(delta)
 			goal_presentation.record(delta)
 			_process_playing_state(delta)
 		MatchState.THROW_IN, MatchState.CORNER, MatchState.GOAL_KICK, MatchState.KICK_OFF, MatchState.HALF_TIME:
@@ -1015,6 +1136,10 @@ func _execute_set_piece_restart() -> void:
 		set_piece_taker.allow_out_of_bounds_for_set_piece = false
 		if set_piece_taker.visual != null:
 			set_piece_taker.visual.trigger_pass_anim()
+			if match_state == MatchState.CORNER:
+				set_piece_taker.visual.trigger_art_action("cross_corner")
+			elif match_state == MatchState.THROW_IN:
+				set_piece_taker.visual.trigger_art_action("throw_in")
 		# Step taker back onto the pitch
 		set_piece_taker.global_position = Vector3(
 			clampf(set_piece_taker.global_position.x, -pitch.pitch_length * 0.5 + 0.5, pitch.pitch_length * 0.5 - 0.5),
@@ -1217,6 +1342,7 @@ func _apply_team_lineups_to_pitch() -> void:
 		var away_pos := Vector3(-away_offsets[i].x, 0.0, -away_offsets[i].z)
 		var j_col := Color(0.92, 0.55, 0.12) if ad.role == "GK" else away_team_data.primary_color
 		ap.setup_from_data(ad, "Away", away_pos, j_col, away_team_data.shorts_color, away_team_data.socks_color)
+	goal_presentation.configure(home_players+away_players,ball)
 
 
 func _on_quick_sim_career_match() -> void:
@@ -1243,13 +1369,18 @@ func _update_hud() -> void:
 				int(active_player.current_stamina)
 			]
 		var state_tag := get_match_state_name(match_state)
-		score_label.text = "OpenFootball3D v1.4 | %s (HOME %d : %d AWAY) %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | %s" % [
-			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, last_event_message
+		var owner := ball.controlled_by as Player if ball != null else null
+		var possession := "Freier Ball" if owner == null else ("%s #%d" % [h_name if owner.team_side == "Home" else a_name, owner.shirt_number])
+		score_label.text = "OF3D 1.6 | %s %d:%d %s | %02d:00 (%d.HZ) [%s] | Aktiv: %s | Ball: %s | %s" % [
+			h_name, score_home, score_away, a_name, int(match_minute), current_half, state_tag, active_str, possession, last_event_message
 		]
 	score_updated.emit(score_home, score_away)
 
 
 func reset_positions(kickoff_team: String = "Home") -> void:
+	pressing_players.clear()
+	press_refresh = 0.0
+	press_owner = null
 	goal_presentation.clear_history()
 	if ball != null:
 		ball.reset_ball(Vector3(0.0, 0.45, 0.0))
@@ -1263,6 +1394,7 @@ func reset_positions(kickoff_team: String = "Home") -> void:
 			hp.global_position = hp.home_position + Vector3(0.0, 0.02, 0.0)
 			hp.velocity = Vector3.ZERO
 			hp.facing_direction = Vector3(1.0, 0.0, 0.0)
+			hp.rotation.y = -PI / 2.0
 
 	for ap in away_players:
 		if ap != null:
@@ -1271,8 +1403,10 @@ func reset_positions(kickoff_team: String = "Home") -> void:
 			ap.global_position = ap.home_position + Vector3(0.0, 0.02, 0.0)
 			ap.velocity = Vector3.ZERO
 			ap.facing_direction = Vector3(-1.0, 0.0, 0.0)
+			ap.rotation.y = PI / 2.0
 
 	if active_player != null:
 		active_player.global_position = Vector3(-2.0, 0.02, 0.0)
 		active_player.velocity = Vector3.ZERO
 		active_player.facing_direction = Vector3(1.0, 0.0, 0.0)
+		active_player.rotation.y = -PI / 2.0
