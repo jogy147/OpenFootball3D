@@ -84,7 +84,8 @@ func _draw_score() -> void:
 	_text("%d : %d" % [game.goals_of(sides[0]), game.goals_of(sides[1])], Vector2(x + 73, y + 29), 24, Color(0.05, 0.08, 0.14), 74, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(away.short_name, Vector2(x + 147, y + 28), 21, PALE, 66, HORIZONTAL_ALIGNMENT_CENTER)
 	var minute := int(game.match_minute)
-	_text("%02d:%02d" % [minute, int((game.match_minute - minute) * 60.0)], Vector2(x + 220, y + 28), 20, Color(1.0, 0.88, 0.35), 92, HORIZONTAL_ALIGNMENT_CENTER)
+	var clock := "%02d:%02d" % [minute, int((game.match_minute - minute) * 60.0)] if game.match_minute <= game.half_limit() + 0.001 else game.minute_text()
+	_text(clock, Vector2(x + 220, y + 28), 20, Color(1.0, 0.88, 0.35), 92, HORIZONTAL_ALIGNMENT_CENTER)
 	var half: String = ["1. Halbzeit", "2. Halbzeit", "Verlängerung", "Verlängerung"][clampi(game.current_half - 1, 0, 3)]
 	if game.shootout.active:
 		half = "Elfmeterschießen  %s" % game.shootout.score_text()

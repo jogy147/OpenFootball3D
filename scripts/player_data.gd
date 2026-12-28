@@ -22,6 +22,7 @@ class_name PlayerData
 @export var xp: float = 0.0
 @export var matches_out: int = 0        # Injured or suspended for this many matchdays
 @export var out_reason: String = ""
+@export var yellows: int = 0            # Yellow cards this season; every fifth costs a match
 @export var potential: float = 0.0     # Best strength he can reach, 0: not decided yet
 @export var appearances: int = 0       # League matches in the first eleven this season
 @export var trend: int = 0             # Change of strength in the last summer
@@ -115,6 +116,7 @@ func to_dict() -> Dictionary:
 		"current_stamina": current_stamina,
 		"matches_out": matches_out,
 		"out_reason": out_reason,
+		"yellows": yellows,
 		"talent": talent,
 		"goals": goals,
 		"potential": potential,
@@ -142,6 +144,7 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	p.current_stamina = float(d.get("current_stamina", 100.0))
 	p.matches_out = int(d.get("matches_out", 0))
 	p.out_reason = str(d.get("out_reason", ""))
+	p.yellows = int(d.get("yellows", 0))
 	p.talent = str(d.get("talent", ""))
 	p.goals = int(d.get("goals", 0))
 	p.potential = float(d.get("potential", 0.0))

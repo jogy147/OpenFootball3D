@@ -81,6 +81,8 @@ func run_host() -> void:
 	game.ball.reset_ball(Vector3(-14.6, 0.3, 0.0))
 	check(await wait_until(func() -> bool: return Vector3(game.ball.linear_velocity).length() > 10.0, 8.0), "Guest shoots")
 	check(await wait_until(func() -> bool: return game.is_paused(), 30.0), "Guest opens the coach menu and the match rests")
+	check(await wait_until(func() -> bool: return not game.events._waiting_changes.is_empty() or game.events.substitutions_left.Away == 4, 8.0), "Guest's change is noted")
+	game.events.run_substitutions() # As at the next stop of play
 	check(await wait_until(func() -> bool: return game.events.substitutions_left.Away == 4, 8.0), "Guest substitutes")
 	check(await wait_until(func() -> bool: return game.events.formation.Away == "4-4-2", 8.0), "Guest changes formation")
 	check(await wait_until(func() -> bool: return not game.is_paused(), 8.0), "Match goes on")

@@ -29,6 +29,10 @@ func _ready() -> void:
 	global_position = Vector3(-3.0, 0.02, -5.0)
 
 
+func wear(shirt: Color) -> void:
+	visual.apply_kit(shirt, Color(0.07, 0.07, 0.08), Color(0.09, 0.09, 0.11), 0)
+
+
 func follow(ball_position: Vector3, delta: float) -> void:
 	# Stay a few metres beside play, on the side away from the TV camera.
 	var target := Vector3(clampf(ball_position.x * 0.92, -24.0, 24.0), 0.02, clampf(ball_position.z - 6.0, -17.0, 12.0))

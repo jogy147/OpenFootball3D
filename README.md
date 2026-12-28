@@ -1,7 +1,7 @@
 # OpenFootball3D 2.4 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **2.5.1** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.5.2** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
 **[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
@@ -363,6 +363,19 @@ Test: `verify_match_v24.gd`
 - Gilt im Spiel, im Elfmeterschießen, beim Training, zu zweit und im Netzspiel (beide brauchen dieselbe Version).
 
 Test: `verify_match_v241.gd`
+
+### 2.5.2 – Regelwerk
+
+- **Zweite Berührung:** Wer Anstoß, Einwurf, Ecke, Freistoß, Abstoß oder Elfmeter ausführt, darf erst wieder an den Ball, wenn ihn ein anderer berührt hat. Der Anstoß wird gepasst, nicht losgedribbelt.
+- **Kein Tor** direkt aus Einwurf oder indirektem Freistoß (nach Abseits) und kein Eigentor direkt aus einem Standard.
+- **Torwart:** keine Hand bei Rückpässen und außerhalb des Strafraums, höchstens acht Sekunden Ball in der Hand, beim Elfmeter auf der Linie.
+- **Freistoß:** Gegner im vollen Abstand; bei Freistößen aus dem eigenen Strafraum warten sie außerhalb.
+- **Nachspielzeit** für Tore, Wechsel, Karten und Verletzungen; kein Abpfiff, solange ein Elfmeter oder Schuss unterwegs ist.
+- **Wechsel** nur bei Unterbrechungen, in der Verlängerung einer mehr. Jede fünfte Gelbe Karte kostet ein Spiel.
+- **Elfmeterschießen:** Alle schießen einmal, bevor jemand zum zweiten Mal antritt.
+- **Farben:** Torhüter und Schiedsrichter heben sich von beiden Mannschaften ab.
+
+Test: `tests/verify_rules.gd`
 
 ### 2.5.1 – Anstoß und Schwierigkeit
 

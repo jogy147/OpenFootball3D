@@ -114,6 +114,7 @@ func swap_lineup_players(idx_a: int, idx_b: int) -> bool:
 func copy() -> TeamData:
 	var other := TeamData.new(team_id, team_name, short_name, primary_color, shorts_color, socks_color)
 	other.gk_color = gk_color
+	other.division_tier = division_tier
 	other.set_formation(formation_name)
 	other.squad = squad.duplicate()
 	return other
@@ -173,6 +174,7 @@ func reset_season_stats() -> void:
 	points = 0
 	for p in squad:
 		p.goals = 0
+		p.yellows = 0
 
 
 func to_dict() -> Dictionary:

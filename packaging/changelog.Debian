@@ -1,3 +1,12 @@
+openfootball3d (2.5.2-1) unstable; urgency=medium
+
+  * Laws of the game: no second touch after a restart, no goals straight from a throw-in
+  * Keepers do not handle passes back, eight seconds, on the line at penalties
+  * Added time, substitutions at stoppages, fifth yellow card costs a match
+  * Keepers and the referee wear colours of their own
+
+ -- OpenFootball3D Project <noreply@github.com>  Mon, 28 Dec 2026 21:50:00 +0100
+
 openfootball3d (2.5.1-1) unstable; urgency=medium
 
   * Nobody but the team kicking off in the centre circle, everybody in his own half

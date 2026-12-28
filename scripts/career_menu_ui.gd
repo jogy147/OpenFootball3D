@@ -228,7 +228,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 2.5.1"
+	title.text = "OPENFOOTBALL 3D – VERSION 2.5.2"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -1160,7 +1160,7 @@ func _on_coach_substitute() -> void:
 	if net.guest_match():
 		net.send_coach("sub", coach_game.away_roster.find(coach_pitch_list.get_item_metadata(out[0])), into[0])
 		return
-	var result := coach_game.events.substitute(coach_pitch_list.get_item_metadata(out[0]), coach_bench_list.get_item_metadata(into[0]))
+	var result := coach_game.events.request_substitution(coach_pitch_list.get_item_metadata(out[0]), coach_bench_list.get_item_metadata(into[0]))
 	_refresh_coach()
 	coach_status.text = result
 
@@ -1186,7 +1186,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v2.5.1 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v2.5.2 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -1507,6 +1507,8 @@ func _refresh_ui() -> void:
 			entry = "Bank  " + entry
 		if p.tired >= 3.0:
 			entry += " · Kraft %d%%" % roundi(100.0 - p.tired)
+		if p.yellows > 0:
+			entry += " · Gelb %d" % p.yellows
 		if p.matches_out > 0:
 			entry += " · %s, %d Sp." % [p.out_reason, p.matches_out]
 		squad_list.add_item(entry)

@@ -117,7 +117,7 @@ func test_keeper() -> void:
 	check(not keeper.gk_holding and game.active_player == keeper and game.ball.controlled_by == keeper, "Ball put down, he plays on with his feet")
 	keeper = await fresh()
 	await wait(int(GameManager.KEEPER_SECONDS * 60.0) + 10)
-	check(not keeper.gk_holding, "After ten seconds he has to release it")
+	check(not keeper.gk_holding, "After eight seconds he has to release it")
 	# Loose ball in the box and back-pass
 	for from_mate in [false, true]:
 		keeper = await fresh()

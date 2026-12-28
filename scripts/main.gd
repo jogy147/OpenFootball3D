@@ -129,7 +129,7 @@ var charge_time := 0.0
 var keeper_label: Label
 var keeper_clock := 0.0                # How long the human keeper has had the ball in his hands
 var keeper_idle := 0.0
-const KEEPER_SECONDS := 10.0
+const KEEPER_SECONDS := 8.0
 var power_bar: ColorRect
 var power_fill: ColorRect
 var aim_line: MeshInstance3D
@@ -715,7 +715,7 @@ func _setup_teams_and_players() -> void:
 
 		var home_pos := home_offsets[i]
 		var p_data := home_team_data.squad[i]
-		var jersey := home_team_data.gk_color if i == 0 else home_team_data.primary_color
+		var jersey: Color = keeper_colors.Home if i == 0 else home_team_data.primary_color
 		p_node.ball_ref = ball
 		p_node.match_context = self
 		if pitch != null:
@@ -742,7 +742,7 @@ func _setup_teams_and_players() -> void:
 		var base_off := away_offsets[i]
 		var away_pos := Vector3(-base_off.x, 0.0, -base_off.z)
 		var a_data := away_team_data.squad[i]
-		var jersey := Color(0.92, 0.55, 0.12) if i == 0 else away_team_data.primary_color
+		var jersey: Color = keeper_colors.Away if i == 0 else away_team_data.primary_color
 		a_node.ball_ref = ball
 		a_node.match_context = self
 		if pitch != null:
@@ -1972,7 +1972,100 @@ func note_play(p: Player, is_pass: bool) -> void:
 		stats.pass_played(p)
 
 
+# ---- What the laws say about the ball after a restart ----
+# Whoever takes a kick-off, throw-in, corner, free kick, goal kick or penalty may not play the ball
+# a second time before somebody else has touched it.
+var restart := {}                       # kind, taker, indirect; empty as soon as a second player had the ball
+
+
+func begin_restart(kind: String, taker: Player, indirect: bool = false) -> void:
+	restart = {} if training.active or shootout.active or taker == null else {"kind": kind, "taker": taker, "indirect": indirect}
+
+
+func may_touch(p: Player) -> bool:
+	_watch_restart()
+	return restart.is_empty() or restart.taker != p or ball.controlled_by == p
+
+
+func _watch_restart() -> void:
+	if not restart.is_empty() and (not is_instance_valid(restart.taker) or (ball.last_touch_player != null and ball.last_touch_player != restart.taker)):
+		restart = {}
+
+
+# Straight from a throw-in or an indirect free kick nobody scores, and nobody can beat his own keeper with a restart.
+# Returns why the goal does not count, or "".
+func _no_goal(scoring_team: String) -> String:
+	_watch_restart()
+	if restart.is_empty():
+		return ""
+	if restart.taker.team_side != scoring_team:
+		return "Direkt ins eigene Tor: Ecke"
+	if restart.kind == "throw":
+		return "Direkt aus dem Einwurf: Abstoß"
+	return "Indirekter Freistoß: Abstoß" if restart.indirect else ""
+
+
+func _refuse_goal(scoring_team: String, why: String) -> void:
+	var side_x := signf(ball.global_position.x)
+	var z := 1.0 if ball.global_position.z >= 0.0 else -1.0
+	var own := why.ends_with("Ecke")
+	restart = {}
+	last_shot = {}
+	audio.play_whistle()
+	var half_l := pitch.pitch_length * 0.5
+	if own:
+		_setup_set_piece(MatchState.CORNER, scoring_team, Vector3(side_x * (half_l - 0.35), 0.35, z * (pitch.pitch_width * 0.5 - 0.35)))
+		events.prepare_corner(scoring_team)
+	else:
+		var defender := "Away" if scoring_team == "Home" else "Home"
+		_setup_set_piece(MatchState.GOAL_KICK, defender, Vector3(side_x * (half_l - 5.2), 0.35, 0.0))
+		events.prepare_goal_kick(defender)
+	last_event_message = "KEIN TOR! " + why
+	tv.say(last_event_message)
+
+
+# ---- Added time ----
+var lost_time := 0.0                    # Minutes lost in this half
+var added_time := -1.0                  # Shown by the referee once the half is over, -1 before
+
+
+func lose_time(minutes: float) -> void:
+	if not training.active and not shootout.active:
+		lost_time += minutes
+
+
+func half_limit() -> float:
+	return [45.0, 90.0, 105.0, 120.0][clampi(current_half - 1, 0, 3)]
+
+
+# "67", or "45+2" in added time
+func minute_text() -> String:
+	var limit := half_limit()
+	return "%d+%d" % [int(limit), int(match_minute - limit) + 1] if match_minute > limit + 0.001 else str(int(match_minute))
+
+
+# Is this half over? The referee adds what was lost, and never whistles into a penalty or a shot.
+func _half_is_over() -> bool:
+	var limit := half_limit()
+	if match_minute < limit:
+		return false
+	if added_time < 0.0:
+		added_time = float(clampi(roundi(lost_time), 0, 6))
+		if added_time > 0.0:
+			tv.say("Nachspielzeit: %d Minute%s" % [int(added_time), "" if added_time == 1.0 else "n"])
+	var over := match_minute - limit - added_time
+	if over < 0.0:
+		return false
+	var shot: bool = penalty_view > 0.0 or (not last_shot.is_empty() and ball.controlled_by == null and match_clock - float(last_shot.time) < 1.5)
+	if shot and over < 1.5:
+		return false
+	lost_time = 0.0
+	added_time = -1.0
+	return true
+
+
 func note_touch(p: Player) -> void:
+	events.offside_players.clear() # A new situation; check_offside() has already looked
 	stats.touched(p, match_clock)
 
 
@@ -2195,7 +2288,7 @@ func _update_possession(delta: float) -> void:
 		var best: Player = null
 		var best_score := INF
 		for p in home_players + away_players:
-			if (not p.ai_enabled and not p.is_human_controlled) or p.is_jumping:
+			if (not p.ai_enabled and not p.is_human_controlled) or p.is_jumping or not may_touch(p):
 				continue
 			var gap := ball.global_position - p.global_position
 			gap.y = 0.0
@@ -2242,7 +2335,7 @@ func _update_possession(delta: float) -> void:
 		var best: Player = null
 		var best_distance := INF
 		for p in team:
-			if p.role == "GK" or not p.ai_enabled:
+			if p.role == "GK" or not p.ai_enabled or not may_touch(p):
 				continue
 			var distance := Vector2(p.global_position.x - ball.global_position.x, p.global_position.z - ball.global_position.z).length()
 			if p.is_human_controlled and distance > 4.0:
@@ -2328,25 +2421,25 @@ func _process_playing_state(delta: float) -> void:
 	match_minute += delta * match_speed_minutes_per_sec
 
 	# Half-time check at 45:00
-	if current_half == 1 and prev_minute < 45.0 and match_minute >= 45.0:
+	if current_half == 1 and (prev_minute < 45.0 or added_time >= 0.0) and _half_is_over():
 		current_half = 2
 		match_minute = 45.0
 		_start_half_time_transition()
 		return
 
 	# Full-time, or extra time when a winner is needed
-	if current_half == 2 and match_minute >= 90.0:
+	if current_half == 2 and _half_is_over():
 		match_minute = 90.0
 		if knockout and score_home == score_away:
 			_start_extra_time(3)
 		else:
 			finish_match()
 		return
-	if current_half == 3 and match_minute >= 105.0:
+	if current_half == 3 and _half_is_over():
 		match_minute = 105.0
 		_start_extra_time(4)
 		return
-	if current_half == 4 and match_minute >= 120.0:
+	if current_half == 4 and _half_is_over():
 		match_minute = 120.0
 		if score_home == score_away:
 			hide_banner()
@@ -2372,6 +2465,8 @@ func _start_extra_time(half: int) -> void:
 		commentary.say("verlaengerung")
 		for p in home_players + away_players:
 			p.fatigue = maxf(0.0, p.fatigue - 5.0)
+		for side in ["Home", "Away"]:
+			events.substitutions_left[side] += 1 # One more in extra time
 	swap_sides()
 	reset_positions("Home" if half == 3 else "Away")
 	_transition_to_state(MatchState.PLAYING, "Verlängerung, 1. Hälfte" if half == 3 else "Verlängerung, 2. Hälfte")
@@ -2539,6 +2634,9 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 		audio.play_gasp()
 		commentary.say("knapp")
 	last_shot = {}
+	restart = {}
+	if not training.active and not shootout.active:
+		events.run_substitutions()
 	if new_state == MatchState.CORNER and not training.active:
 		commentary.say("ecke")
 	if not training.active and not shootout.active:
@@ -2628,12 +2726,12 @@ func _setup_set_piece(new_state: MatchState, awarded_team: String, ball_spot: Ve
 		if op == null or op.role == "GK":
 			continue
 		var d_op := Vector2(op.global_position.x, op.global_position.z).distance_to(Vector2(ball_spot.x, ball_spot.z))
-		if d_op < 5.0:
+		if d_op < (5.0 if new_state == MatchState.THROW_IN else CIRCLE):
 			var push_to_center := (Vector3.ZERO - op.global_position).normalized()
 			op.global_position = Vector3(
-				clampf(op.global_position.x + push_to_center.x * 5.5, -27.0, 27.0),
+				clampf(op.global_position.x + push_to_center.x * 6.6, -27.0, 27.0),
 				0.02,
-				clampf(op.global_position.z + push_to_center.z * 5.5, -17.0, 17.0)
+				clampf(op.global_position.z + push_to_center.z * 6.6, -17.0, 17.0)
 			)
 
 	# If Home team is awarded the set piece, switch active human control to the receiver (or taker)
@@ -2713,6 +2811,7 @@ func _execute_set_piece_restart() -> void:
 			clampf(set_piece_taker.global_position.z, -pitch.pitch_width * 0.5 + 0.5, pitch.pitch_width * 0.5 - 0.5)
 		)
 
+	begin_restart("throw" if match_state == MatchState.THROW_IN else "goalkick", set_piece_taker)
 	goal_reset_cooldown = 0.0
 	if match_state == MatchState.KICK_OFF:
 		audio.play_whistle()
@@ -2771,7 +2870,43 @@ func _skip_presentation() -> void:
 		_finish_goal_presentation()
 
 
+# Keepers and the referee stand out from both teams.
+const SPARE_COLORS := [Color(0.15, 0.72, 0.30), Color(0.92, 0.55, 0.12), Color(0.95, 0.88, 0.15), Color(0.55, 0.25, 0.75), Color(0.15, 0.70, 0.85), Color(0.92, 0.35, 0.60), Color(0.55, 0.57, 0.60)]
+const REFEREE_COLORS := [Color(0.09, 0.09, 0.11), Color(0.95, 0.88, 0.15), Color(0.15, 0.70, 0.85), Color(0.92, 0.35, 0.60)]
+var keeper_colors := {"Home": Color(0.15, 0.72, 0.30), "Away": Color(0.92, 0.55, 0.12)}
+
+
+static func color_gap(a: Color, b: Color) -> float:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
+
+
+func _choose_spare_colors() -> void:
+	var worn := [home_team_data.primary_color, away_team_data.primary_color]
+	for side: String in ["Home", "Away"]:
+		keeper_colors[side] = _first_free(SPARE_COLORS if side == "Home" else SPARE_COLORS.slice(1) + SPARE_COLORS.slice(0, 1), worn)
+		worn.append(keeper_colors[side])
+	events.referee.wear(_first_free(REFEREE_COLORS, worn))
+
+
+func _first_free(choice: Array, worn: Array) -> Color:
+	var best: Color = choice[0]
+	var most := -1.0
+	for color: Color in choice:
+		var gap := INF
+		for other: Color in worn:
+			gap = minf(gap, color_gap(color, other))
+		if gap > 0.45:
+			return color
+		if gap > most:
+			most = gap
+			best = color
+	return best
+
+
 func _begin_match(message: String) -> void:
+	restart = {}
+	lost_time = 0.0
+	added_time = -1.0
 	stats = MatchStatistics.new()
 	match_stats = stats.team
 	offside_mark.hide()
@@ -2847,6 +2982,13 @@ func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
 	if shootout.active:
 		shootout.on_goal(scoring_team)
 		return
+	var refused := _no_goal(scoring_team)
+	if refused != "":
+		goal_reset_cooldown = 0.2 # The set piece follows after this physics step
+		_refuse_goal.call_deferred(scoring_team, refused)
+		return
+	restart = {}
+	lose_time(0.7)
 	goal_team = scoring_team
 	goal_elapsed = 0.0
 	goal_presentation.record(0.0, true)
@@ -2867,8 +3009,8 @@ func _on_goal_scored(scoring_team: String, _goal_name: String) -> void:
 	elif is_instance_valid(last_actor):
 		scorer = " · Eigentor"
 	goal_level = rate_goal(credited)
-	stats.goal(last_actor, scoring_team, not credited, int(match_minute) + 1, match_clock)
-	last_event_message = "%sTOR für %s%s (%d')" % [["", "", "KLASSE ", "TRAUM"][goal_level], team_name, scorer, int(match_minute)]
+	stats.goal(last_actor, scoring_team, not credited, mini(int(match_minute) + 1, int(half_limit())), match_clock)
+	last_event_message = "%sTOR für %s%s (%s')" % [["", "", "KLASSE ", "TRAUM"][goal_level], team_name, scorer, minute_text()]
 	audio.play_cheer(goal_level, scoring_team == venue_side)
 	if not credited:
 		commentary.say("eigentor")
@@ -3129,20 +3271,21 @@ func _apply_team_lineups_to_pitch() -> void:
 	for p in home_players + away_players:
 		p.enter_pitch()
 	events.begin_match()
+	_choose_spare_colors()
 	var home_offsets := TeamData.get_formation_offsets(home_team_data.formation_name)
 	var away_offsets := TeamData.get_formation_offsets(away_team_data.formation_name)
 
 	for i in range(mini(11, home_players.size())):
 		var hp := home_players[i]
 		var pd := home_team_data.squad[i]
-		var j_col := home_team_data.gk_color if i == 0 else home_team_data.primary_color
+		var j_col: Color = keeper_colors.Home if i == 0 else home_team_data.primary_color
 		hp.setup_from_data(pd, "Home", home_offsets[i], j_col, home_team_data.shorts_color, home_team_data.socks_color, i)
 
 	for i in range(mini(11, away_players.size())):
 		var ap := away_players[i]
 		var ad := away_team_data.squad[i]
 		var away_pos := Vector3(-away_offsets[i].x, 0.0, -away_offsets[i].z)
-		var j_col := Color(0.92, 0.55, 0.12) if i == 0 else away_team_data.primary_color
+		var j_col: Color = keeper_colors.Away if i == 0 else away_team_data.primary_color
 		ap.setup_from_data(ad, "Away", away_pos, j_col, away_team_data.shorts_color, away_team_data.socks_color, i)
 	if not is_friendly_match:
 		for p in home_players + away_players:
@@ -3268,9 +3411,25 @@ func _stay_out_of_circle(p: Player) -> void:
 func _kick_off_pending() -> bool:
 	if kick_off_side == "":
 		return false
-	if training.active or shootout.active or Vector2(ball.global_position.x, ball.global_position.z).length() > 0.7:
+	var away := Vector2(ball.global_position.x, ball.global_position.z).length()
+	var holder := ball.controlled_by as Player
+	if training.active or shootout.active or away > (2.2 if holder != null else 0.9) or (holder != null and holder.team_side != kick_off_side):
+		if not training.active and not shootout.active and holder == null and ball.last_touch_player is Player:
+			begin_restart("kickoff", ball.last_touch_player as Player)
 		kick_off_side = ""
 		return false
 	for p: Player in home_players + away_players:
 		_stay_out_of_circle(p)
+	if holder != null and holder.team_side == kick_off_side:
+		# He stands still and has to play it; running off with the ball would be a second touch.
+		var forward := attack_sign(holder.team_side)
+		holder.global_position = Vector3(clampf(holder.global_position.x, -0.9, 0.9), holder.global_position.y, clampf(holder.global_position.z, -0.9, 0.9))
+		holder.velocity = Vector3(0.0, holder.velocity.y, 0.0)
+		if holder.is_human_controlled:
+			if ball.possession_age > 1.5 and tv.message_time <= 0.0:
+				tv.say(keys.fill("Anstoß: {pass} Pass zum Mitspieler", controller_prompt if holder.team_side == "Home" else false))
+		elif ball.possession_age > 0.7:
+			var mate := closest_mate_to(holder, Vector3(-7.0 * forward, 0.0, 5.0 if randf() < 0.5 else -5.0))
+			if mate != null:
+				holder.perform_pass(mate.global_position - holder.global_position, mate.global_position.distance_to(holder.global_position), mate)
 	return true

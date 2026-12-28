@@ -27,6 +27,9 @@ func begin() -> void:
 	for side in ["Home", "Away"]:
 		var list := game.players_of(side).filter(func(p: Player) -> bool: return p.role != "GK")
 		list.sort_custom(func(a: Player, b: Player) -> bool: return a.attr_shot_power > b.attr_shot_power)
+		var keeper := game.keeper_of(side)
+		if keeper != null:
+			list.append(keeper) # Everybody shoots once before anybody shoots twice
 		_order[side] = list
 	game.commentary.say("elfmeterschiessen")
 	_next()
@@ -86,14 +89,14 @@ func _next() -> void:
 		p.set_human_controlled(false)
 	var row := {"Home": 0, "Away": 0}
 	for p in game.home_players + game.away_players:
-		if p.role != "GK" and p != taker:
+		if p.role != "GK" and p != taker: # The others wait in the centre circle
 			var n: int = row[p.team_side]
 			row[p.team_side] += 1
 			var left := -1.0 if p.team_side == "Home" else 1.0
-			game.events._place(p, Vector3(1.5, 0.02, left * (2.0 + n * 1.05)))
+			game.events._place(p, Vector3(0.4 + 1.5 * (n % 3), 0.02, left * (1.2 + 1.05 * (n / 3))))
 			game.events._look_at(p, Vector3(29.0, 0.0, 0.0))
 	var idle := game.keeper_of(_side)
-	if idle != null:
+	if idle != null and idle != taker:
 		game.events._place(idle, Vector3(14.0, 0.02, -15.0))
 		idle.ai_enabled = false
 	taker.ai_enabled = true

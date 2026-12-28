@@ -664,7 +664,7 @@ func _coach(kind: String, a: int, b: int) -> void:
 		"sub":
 			var bench: Array = game.events.bench.Away
 			if a >= 0 and a < game.away_roster.size() and b >= 0 and b < bench.size() and game.away_roster[a] in game.away_players:
-				_coach_reply.rpc_id(guest_id, game.events.substitute(game.away_roster[a], bench[b]))
+				_coach_reply.rpc_id(guest_id, game.events.request_substitution(game.away_roster[a], bench[b]))
 		"formation":
 			game.events.set_formation("Away", ["4-3-3", "4-4-2", "3-5-2"][clampi(a, 0, 2)])
 		"tactic":

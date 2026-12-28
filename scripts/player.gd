@@ -505,6 +505,18 @@ func _try_save_contact(from: Vector3, to: Vector3) -> void:
 	var reach := GK_REACH_DIVING if diving and offset * gk_dive_dir > -0.2 else GK_REACH_STANDING
 	if absf(offset) > reach or at.y > (2.25 if not diving else 2.0):
 		return
+	var mate_played := ball_ref.last_touch_team == team_side and ball_ref.last_touch_player != self
+	if match_context != null and match_context.has_method("may_touch"):
+		if not match_context.may_touch(self) or not match_context.events._in_own_box(self, global_position):
+			return # No hands outside the area
+		if mate_played and speed < 15.0:
+			# A pass back from a team-mate: he stops it with the foot, hands are not allowed.
+			ball_ref.global_position = Vector3(plane + _attack_x() * 0.35, 0.25, at.z)
+			ball_ref.take_control(self)
+			match_context.note_touch(self)
+			gk_feet = true
+			match_context.keeper_has_ball(self)
+			return
 	# Hard shots and fingertips are harder to hold. Skill comes from ball control.
 	var skill := clampf((attr_ball_control - 50.0) / 45.0, 0.0, 1.0)
 	var stretch := absf(offset) / reach
@@ -519,7 +531,7 @@ func _try_save_contact(from: Vector3, to: Vector3) -> void:
 	ball_ref.last_touch_player = self
 	if speed > 11.0 and match_context != null and match_context.has_method("register_save"):
 		match_context.register_save(self)
-	if speed < 15.0 + skill * 5.0 and stretch < 0.6:
+	if speed < 15.0 + skill * 5.0 and stretch < 0.6 and not mate_played:
 		catch_ball()
 		return
 	# Parry: wide and away from goal, never back into the net.
@@ -588,6 +600,8 @@ func keeper_release(kind: String, charge: float = 0.0, aim: Vector3 = Vector3.ZE
 	gk_holding = false
 	gk_feet = false
 	_ready_to_strike(way)
+	ball_ref.last_touch_team = team_side
+	ball_ref.last_touch_player = self
 	if not from_hands:
 		ball_ref.global_position = global_position + facing_direction * 0.7 + Vector3(0.0, 0.3, 0.0)
 	match_context.note_play(self, true)
@@ -992,6 +1006,7 @@ func _ai_with_ball(goal: Vector3, attack_x: float) -> Vector2:
 			var clearance := Vector3(attack_x, 0.0, wing * randf_range(0.35, 1.1)).normalized()
 			ball_ref.last_touch_team = team_side
 			ball_ref.last_touch_player = self
+			match_context.note_play(self, false)
 			ball_ref.kick(clearance, randf_range(6.0, 8.0), randf_range(1.2, 2.2))
 			if visual != null:
 				visual.trigger_shoot_anim()
@@ -1042,6 +1057,8 @@ func can_interact_with_ball(target_ball: Ball = null) -> bool:
 		return false
 	if is_instance_valid(b.controlled_by):
 		return b.controlled_by == self
+	if match_context != null and match_context.has_method("may_touch") and not match_context.may_touch(self):
+		return false # Played it himself at the restart
 	if b.pickup_lock > 0.0:
 		return false
 	var dist := Vector2(global_position.x, global_position.z).distance_to(Vector2(b.global_position.x, b.global_position.z))
@@ -1305,6 +1322,8 @@ func perform_tackle() -> bool:
 		return false
 	if ball_ref.restart_touch_lock > 0.0 or ball_ref.pickup_lock > 0.0 or ball_ref.global_position.y > global_position.y + 0.8:
 		return false
+	if match_context != null and match_context.has_method("may_touch") and not match_context.may_touch(self):
+		return false
 	var holder := ball_ref.controlled_by as Player
 	if holder == self or (holder != null and (holder.team_side == team_side or holder.gk_holding)):
 		return false
@@ -1359,6 +1378,8 @@ func _lunge(delta: float, allowed: bool) -> void:
 
 func _win_ball() -> bool:
 	if ball_ref.restart_touch_lock > 0.0 or ball_ref.pickup_lock > 0.0 or ball_ref.global_position.y > global_position.y + 0.8:
+		return false
+	if match_context != null and match_context.has_method("may_touch") and not match_context.may_touch(self):
 		return false
 	var holder := ball_ref.controlled_by as Player
 	if holder == self or (holder != null and (holder.team_side == team_side or holder.gk_holding or ball_ref.possession_lock > 0.65)):

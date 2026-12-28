@@ -180,8 +180,8 @@ func test_free_kick_and_penalty() -> void:
 	var too_close := 0
 	for p in game.away_players:
 		var gap := p.global_position.distance_to(game.set_piece_spot)
-		near += 1 if gap < 6.0 else 0
-		too_close += 1 if gap < 4.6 else 0
+		near += 1 if gap < 6.6 else 0
+		too_close += 1 if gap < 5.9 else 0
 	check(near >= 3 and too_close == 0, "Wall stands at the right distance")
 	check(game.events.awaiting_kick and game.active_player == game.set_piece_taker, "The human takes his own free kick")
 	press(KEY_R)
