@@ -33,7 +33,9 @@ var mat_boots: StandardMaterial3D
 var mat_ring: StandardMaterial3D
 const Art = preload("res://scripts/football_art.gd")
 # Ground speed (m/s) each clip was animated for. Playback follows the real speed, so feet do not slide.
-const CLIP_SPEED := {"walk": 1.41, "jog": 2.50, "sprint": 4.27}
+const CLIP_SPEED := {"walk": 0.77, "jog": 4.63, "sprint": 6.77, "run_back": 0.85, "strafe_left": 0.72, "strafe_right": 0.62}
+const BIG_JOY := ["celebrate_knee_slide", "celebrate_backflip", "celebrate_victory"]
+const JOY := ["celebrate_fist_pump", "celebrate_pump", "celebrate_cheer", "celebrate_victory", "celebrate_dance", "celebrate_charleston"]
 var art_model: Node3D
 var art_animation: AnimationPlayer
 var art_rig: Skeleton3D
@@ -45,20 +47,17 @@ var kit_jersey := Color.WHITE
 var kit_shorts := Color.WHITE
 var kit_socks := Color.WHITE
 var kit_number := 9
+var kit_person := ""
+var figure := 0
 
 func set_art_variant(team: String, role: String, number: int, lod: String = "") -> void:
 	if not lod.is_empty():
 		art_lod = lod
-	var variant := "player_base"
-	if role == "GK":
-		variant = "player_goalkeeper"
-	elif team == "Home":
-		variant = "player_home_striker" if role == "ST" else ("player_home_midfielder" if number % 2 == 0 else "player_base")
-	else:
-		variant = "player_away_defender" if role == "DEF" else "player_away_winger"
+	figure = FigureLook.figure_for(kit_person if not kit_person.is_empty() else team + str(number), role == "GK")
+	var variant := "figur_%d" % figure
 	if is_instance_valid(art_model) and art_variant == variant + "_" + art_lod:
 		return
-	var model := Art.instantiate("res://assets/players/%s_%s.glb" % [variant,art_lod])
+	var model := Art.instantiate(FigureLook.path(figure, art_lod))
 	if model == null:
 		return
 	if is_instance_valid(art_model):
@@ -84,28 +83,15 @@ func set_art_variant(team: String, role: String, number: int, lod: String = "") 
 func _apply_art_kit() -> void:
 	if not is_instance_valid(art_model):
 		return
+	var kit := {"shirt": kit_jersey, "shorts": kit_shorts, "socks": kit_socks, "number": kit_number, "person": kit_person}
 	for node in art_model.find_children("*","MeshInstance3D",true,false):
 		var mesh := node as MeshInstance3D
 		if mesh.mesh == null:
 			continue
 		for i in range(mesh.mesh.get_surface_count()):
-			var mat := mesh.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat == null:
-				continue
-			var key := String(mat.resource_name)
-			if not ("Jersey" in key or "Shorts" in key or "Socks" in key):
-				continue
-			var own := mat.duplicate() as StandardMaterial3D
-			if "Jersey" in key:
-				own.albedo_texture = Art.jersey_texture(kit_jersey,kit_number)
-				own.albedo_color = Color.WHITE
-			elif "Shorts" in key:
-				own.albedo_texture = null
-				own.albedo_color = kit_shorts
-			else:
-				own.albedo_texture = null
-				own.albedo_color = kit_socks
-			mesh.set_surface_override_material(i,own)
+			var mat := mesh.mesh.surface_get_material(i)
+			if mat != null:
+				mesh.set_surface_override_material(i, FigureLook.dress(String(mat.resource_name).trim_prefix("Figur_"), figure, kit))
 
 func _play_art(clip: String, force: bool = false) -> void:
 	if art_animation == null or not art_animation.has_animation(clip):
@@ -130,14 +116,26 @@ func _update_art(delta: float, speed: float) -> void:
 		_play_art(_locomotion_clip(speed))
 	var rate := 1.0
 	if CLIP_SPEED.has(art_clip):
-		rate = clampf(speed / float(CLIP_SPEED[art_clip]), 0.75, 1.65)
+		rate = _step_rate(art_clip, speed)
 	art_animation.advance(delta * rate)
+
+
+func _step_rate(clip: String, speed: float) -> float:
+	return clampf(speed / float(CLIP_SPEED[clip]), 0.5, 2.6)
 
 
 # Different limits up and down, so players near a limit do not flicker between two clips.
 func _locomotion_clip(speed: float) -> String:
 	var order := ["idle", "walk", "jog", "sprint"]
-	var limits := [0.25, 1.9, 3.9]
+	var limits := [0.25, 1.75, 5.5]
+	var body := get_parent() as CharacterBody3D
+	if body != null and speed >= 0.25 and speed < 2.4:
+		# Sideways and backwards, eyes on the ball
+		var way := (body.global_basis.inverse() * body.velocity).normalized()
+		if absf(way.x) > 0.8:
+			return "strafe_left" if way.x > 0.0 else "strafe_right" # The clips are named as seen from the front
+		if way.z > 0.8:
+			return "run_back"
 	var current := order.find(art_clip)
 	var next := 0
 	for i in range(limits.size()):
@@ -393,6 +391,7 @@ func apply_kit(
 	kit_shorts = shorts_col
 	kit_socks = socks_col
 	kit_number = shirt_num
+	kit_person = player_display_name
 	_apply_art_kit()
 	mat_jersey.albedo_color = jersey_col
 	mat_shorts.albedo_color = shorts_col
@@ -501,7 +500,9 @@ func update_animation(delta: float, horizontal_speed: float) -> void:
 # Lightweight fallback celebration; imported rigs can replace the visual
 # implementation without changing the match state machine.
 func celebrate_pose(time: float, intensity: float = 1.0) -> void:
-	hold_emotion("celebrate_knee_slide" if intensity >= 0.95 else "celebrate_fist_pump", time)
+	# Everybody has his own way to be happy.
+	var ways: Array = BIG_JOY if intensity >= 0.95 else JOY
+	hold_emotion(ways[absi(hash(kit_person)) / 3 % ways.size()], time)
 	var raise_amount := clampf(time * 4.0, 0.0, 1.0) * intensity
 	var wave := sin(time * 8.0) * 0.14
 	left_arm_pivot.rotation = Vector3(-0.2, 0.0, -(2.35 + wave) * raise_amount)
@@ -521,7 +522,7 @@ func show_network_pose(clip: String, position: float, speed: float, delta: float
 	_play_art(clip)
 	var rate := 1.0
 	if CLIP_SPEED.has(clip):
-		rate = clampf(speed / float(CLIP_SPEED[clip]), 0.75, 1.65)
+		rate = _step_rate(clip, speed)
 	var length := art_animation.get_animation(clip).length
 	var target := minf(position, length - 0.01)
 	var gap := target - art_animation.current_animation_position
@@ -539,7 +540,8 @@ func hold_emotion(clip: String, time: float) -> void:
 		return
 	# No cross-fade here: seek() alone never advances a blend, the old clip would stay visible.
 	_play_art(clip, art_clip != clip)
-	art_animation.seek(clampf(time, 0.0, art_animation.get_animation(clip).length - 0.01), true)
+	var animation := art_animation.get_animation(clip)
+	art_animation.seek(fmod(maxf(time, 0.0), animation.length) if animation.loop_mode == Animation.LOOP_LINEAR else clampf(time, 0.0, animation.length - 0.01), true)
 
 
 func reset_presentation_pose() -> void:

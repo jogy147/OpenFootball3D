@@ -7,7 +7,7 @@ const STEPS := [
 	["sprint", "Sprint", "Halte {sprint} beim Laufen. Bring den Ball in den Kreis!"],
 	["pass", "Pass", "Schau zum Mitspieler und drück kurz {pass}."],
 	["weit", "Weiter Pass", "Halte {pass}: je länger, desto weiter. Der Ball soll im Kreis liegen bleiben."],
-	["schuss", "Schuss", "{shoot} schießt. Mit {move} suchst du die Ecke aus."],
+	["schuss", "Schuss", "{shoot} schießt, halten schießt fester. Ganz voll geht oft drüber. Mit {move} wählst du die Ecke."],
 	["effet", "Angeschnitten", "{curl} dreht den Ball um den Torwart, {chip} hebt ihn darüber. Triff!"],
 	["zweikampf", "Zweikampf", "Lauf zum Gegner und nimm ihm mit {tackle} den Ball ab."],
 	["torwart", "Torwart", "Dein Torwart hat den Ball: {pass} Abwurf, {shoot} Abschlag. Halten = weiter."],
@@ -125,7 +125,7 @@ func tick(time: float, played: bool, flight: float) -> void:
 	var holder := ball.controlled_by as Player
 	var at := Vector2(ball.global_position.x, ball.global_position.z)
 	var ring := Vector2(ground.ring_position().x, ground.ring_position().z)
-	var out := absf(at.x) > 30.3 or absf(at.y) > 20.3
+	var out := game.missed_goal() or absf(at.x) > 32.6 or absf(at.y) > 20.3
 	match STEPS[step][0]:
 		"laufen":
 			if Vector2(_me.global_position.x, _me.global_position.z).distance_to(ring) < 2.0:

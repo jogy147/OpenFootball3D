@@ -2,14 +2,7 @@ extends RefCounted
 ## Shared static assets; material overrides are player-local.
 static var _library: AnimationLibrary
 static var _models: Dictionary = {}
-static var _kit_textures: Dictionary = {}
 const LOOP_ANIMS := ["idle","walk","jog","sprint"]
-const DIGITS := [
-	["111","101","101","101","111"],["010","110","010","010","111"],
-	["111","001","111","100","111"],["111","001","111","001","111"],
-	["101","101","111","001","001"],["111","100","111","001","111"],
-	["111","100","111","101","111"],["111","001","010","010","010"],
-	["111","101","111","101","111"],["111","101","111","001","111"]]
 
 static func instantiate(path: String) -> Node3D:
 	if not _models.has(path):
@@ -37,6 +30,13 @@ static func animation_library() -> AnimationLibrary:
 			animation.loop_mode = Animation.LOOP_LINEAR if String(clip) in LOOP_ANIMS else Animation.LOOP_NONE
 			_library.add_animation(clip,animation)
 	source.free()
+	# Natural motions (Mesh2Motion, CC0) take the place of the first ones and bring new ones.
+	var natural := load("res://assets/animations/bewegungen.res") as AnimationLibrary
+	if natural != null:
+		for clip in natural.get_animation_list():
+			if _library.has_animation(clip):
+				_library.remove_animation(clip)
+			_library.add_animation(clip, natural.get_animation(clip))
 	return _library
 
 static func bind_animation(model: Node3D) -> AnimationPlayer:
@@ -55,35 +55,3 @@ static func bind_animation(model: Node3D) -> AnimationPlayer:
 	# We advance only on simulation ticks, so the real skeleton freezes in replay.
 	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	return ap
-
-static func _draw_number(img: Image, num: String, center: Vector2i, cell: int, color: Color) -> void:
-	var width := (num.length()*4-1)*cell
-	var origin := center-Vector2i(width/2,5*cell/2)
-	for n in range(num.length()):
-		var glyph: Array = DIGITS[int(num.substr(n,1))]
-		for row in range(5):
-			for col in range(3):
-				if glyph[row].substr(col,1) == "1":
-					img.fill_rect(Rect2i(origin+Vector2i((n*4+col)*cell,row*cell),Vector2i(cell,cell)),color)
-
-static func jersey_texture(color: Color, number: int) -> Texture2D:
-	var key := color.to_html()+":"+str(number)
-	if _kit_textures.has(key):
-		return _kit_textures[key]
-	var img := Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
-	img.fill(color)
-	var darker := color.darkened(0.20)
-	var trim := Color(0.95,0.95,0.95) if color.get_luminance()<0.45 else Color(0.07,0.08,0.10)
-	# UV atlas matches AGY's documented torso front/back & sleeves.
-	for x in range(8,256,16):
-		img.fill_rect(Rect2i(x,0,3,210),darker)
-	img.fill_rect(Rect2i(0,200,256,7),trim)
-	img.fill_rect(Rect2i(0,245,179,11),trim)
-	img.fill_rect(Rect2i(179,210,77,46),trim)
-	var num := str(clampi(number,1,99))
-	if number > 0: # 0 = referee
-		_draw_number(img,num,Vector2i(192,106),8,trim)
-		_draw_number(img,num,Vector2i(32,79),3,trim)
-	var tex := ImageTexture.create_from_image(img)
-	_kit_textures[key]=tex
-	return tex

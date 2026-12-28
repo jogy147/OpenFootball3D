@@ -1,0 +1,2 @@
+bewegungen.res: Bewegungen aus Mesh2Motion (https://github.com/Mesh2Motion/mesh2motion-app), dort als CC0 1.0
+(gemeinfrei) freigegeben, mit tools/retarget_motions.py auf das Skelett dieses Spiels uebertragen.

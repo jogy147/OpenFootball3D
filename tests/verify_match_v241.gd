@@ -58,6 +58,8 @@ func run() -> void:
 	await test_controls()
 	await test_couch()
 	await test_quotas()
+	await test_words()
+	await test_shot_power()
 	await test_shootout()
 	print("Results: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
@@ -116,6 +118,8 @@ func test_couch() -> void:
 	check(game.events.penalty_aim.x == 0.0, "The first cannot move his target")
 	await hold(KEY_RIGHT, 20)
 	check(game.events.penalty_aim.x > 0.5, "He can")
+	while not game.events.penalty_open:
+		await physics_frame
 	await hold(KEY_PERIOD, 45)
 	check(game.match_state == S.PLAYING and game.ball.last_touch_team == "Away", "and shoots")
 	await fresh()
@@ -176,3 +180,102 @@ func test_shootout() -> void:
 	check(kept, "The camera stays behind the takers all the time")
 	await wait(5)
 	check(game.camera.goal_view == 0.0 and not game.penalty_mark.visible, "Afterwards everything is normal")
+
+
+# 2.4.2: a goal in training was followed by "Den hätte er machen können".
+func test_words() -> void:
+	var heard: Array[String] = []
+	game.commentary.line_spoken.connect(func(what: String, _n: int) -> void: heard.append(what))
+	game.start_training("elfmeter")
+	await wait(5)
+	var goals := 0
+	for i in 14:
+		while game.match_state != S.PENALTY:
+			await physics_frame
+		game.events.penalty_aim = Vector2(3.0 if i % 2 == 0 else -3.0, 0.5)
+		game._human_action("shoot", [0.66, 0.75, 0.9][i % 3])
+		var inside := false
+		var before := game.training.hits
+		for k in 100:
+			await physics_frame
+			var at := game.ball.global_position
+			inside = inside or (absf(at.x) > 30.5 and absf(at.x) < 32.0 and absf(at.z) < 3.5 and at.y < 2.3)
+			if game.training._pause > 0.0:
+				break
+		if inside:
+			goals += 1
+			if game.training.hits == before:
+				check(false, "Ball in the net, but not counted: %s" % game.goal_banner.text)
+	check(goals >= 5, "Goals in training: %d, all of them counted" % goals)
+	check(not heard.has("knapp"), "Nobody talks of a near miss there")
+	await fresh()
+	heard.clear()
+	game.events._setup_penalty("Home")
+	await wait(3)
+	game.events.penalty_aim = Vector2(0.0, 2.35)
+	var guard := 0
+	while guard < 30: # Until one goes over
+		guard += 1
+		game.events.take_kick("shoot", 1.0)
+		await wait(40)
+		if game.miss_time > 0.0:
+			break
+		game._transition_to_state(S.PLAYING)
+		game.events._setup_penalty("Home")
+		game.events.penalty_aim = Vector2(0.0, 2.35)
+		await wait(3)
+	check("DRÜBER" in game.goal_banner.text and game.match_state == S.PLAYING, "Over the bar: the ball is seen flying on")
+	var score := game.score_home
+	await wait(90)
+	check(game.match_state != S.PLAYING or game.miss_time <= -1.0, "then the goal kick follows")
+	check(game.score_home == score, "and it never becomes a goal")
+
+
+func shot(frames: int, code: Key = KEY_R) -> Vector3:
+	await fresh()
+	for p in game.home_players + game.away_players:
+		p.ai_enabled = false
+		p.global_position = Vector3(-22.0, 0.02, -18.0 + p.shirt_number)
+	var side := game.attack_sign("Home")
+	var p := game.active_player
+	p.global_position = Vector3(16.0 * side, 0.02, 2.0)
+	p.facing_direction = Vector3(side, 0.0, 0.0)
+	game.ball.reset_ball(p.global_position + Vector3(0.7 * side, 0.21, 0.0))
+	game.ball.take_control(p)
+	await wait(6)
+	key(code, true)
+	await wait(frames)
+	if frames > 20:
+		check(game.power_bar.visible, "Bar loads while %s is held" % OS.get_keycode_string(code))
+	key(code, false)
+	await wait(2)
+	return game.ball.linear_velocity
+
+
+# 2.4.2: shots are loaded like passes, only faster.
+func test_shot_power() -> void:
+	var tap := await shot(3)
+	var soft := await shot(16)
+	var firm := await shot(34)
+	var full := await shot(60)
+	check(tap.length() > 15.0, "A tap is the usual shot: %.1f" % tap.length())
+	check(soft.length() < firm.length() - 3.0 and firm.length() < full.length() - 1.0, "Holding shoots harder: %.1f, %.1f, %.1f" % [soft.length(), firm.length(), full.length()])
+	check(full.y > firm.y + 2.0, "Full power climbs")
+	var curled := await shot(45, KEY_X)
+	check(curled.length() > 15.0, "The curled shot as well")
+	await fresh()
+	game.ball.take_control(game.active_player)
+	await wait(3)
+	game._press_action("shoot")
+	var seconds := 0.0
+	while game.current_charge() < 1.0 and seconds < 3.0:
+		await physics_frame
+		seconds += 1.0 / 60.0
+	game.charging = "pass"
+	game.charge_time = 0.0
+	var pass_seconds := 0.0
+	while game.current_charge() < 1.0 and pass_seconds < 3.0:
+		await physics_frame
+		pass_seconds += 1.0 / 60.0
+	game.charging = ""
+	check(seconds < pass_seconds * 0.8, "Loads faster than a pass: %.2f against %.2f seconds" % [seconds, pass_seconds])

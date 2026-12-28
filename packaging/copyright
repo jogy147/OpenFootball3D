@@ -12,9 +12,24 @@ License: Proprietary-or-Unspecified-Project-Code
  festgelegt. Daher gelten standardmäßig die Urheberrechte des Projekterstellers
  (Alle Rechte vorbehalten / All Rights Reserved, sofern vom Autor nicht anders
  bestimmt). Es werden keinerlei fremde oder urheberrechtlich geschützte
- FIFA-/EA-Assets, Vereinslogos oder Drittanbieter-3D-Modelle verwendet; alle
- 3D-Figuren, Trikots, Stadiontribünen und das SVG-Icon werden prozedural bzw.
- aus eigenen Primitiven erzeugt.
+ FIFA-/EA-Assets oder Vereinslogos verwendet. Vereine, Sponsoren und Personen
+ sind erfunden.
+
+Files: assets/optik/*
+Copyright: Poly Haven (https://polyhaven.com)
+License: CC0-1.0
+ Texturen und Himmel, gemeinfrei: https://creativecommons.org/publicdomain/zero/1.0/
+
+Files: assets/animations/bewegungen.res
+Copyright: Mesh2Motion (https://mesh2motion.org)
+License: CC0-1.0
+ Bewegungen, gemeinfrei: https://creativecommons.org/publicdomain/zero/1.0/
+
+Files: assets/figuren/*
+Copyright: MakeHuman (http://www.makehumancommunity.org), 2026 OpenFootball3D
+License: CC0-1.0
+ Die Körper der Spieler sind aus dem MakeHuman-Grundmodell abgeleitet, gemeinfrei:
+ https://creativecommons.org/publicdomain/zero/1.0/
 
 Files: usr/lib/openfootball3d/openfootball3d.x86_64
 Copyright: 2014-present Godot Engine contributors

@@ -4,8 +4,8 @@ class_name TvHud
 
 const INK := Color(0.04, 0.07, 0.12, 0.88)
 const PALE := Color(0.95, 0.97, 1.0)
-const HELP := ["{move}  Laufen", "{sprint}  Sprint", "{pass}  Pass (halten = weiter)", "{shoot}  Schuss", "{curl}  Angeschnitten", "{chip}  Lupfer",
-	"{tackle}  Zweikampf", "{switch}  Spieler wechseln", "{coach}  Trainer"]
+const HELP := ["{move}  Laufen", "{sprint}  Sprint", "{pass}  Pass (halten = weiter)", "{shoot}  Schuss (halten = fest)", "{curl}  Angeschnitten", "{chip}  Lupfer",
+	"{tackle}  Zweikampf", "{switch}  Spieler wechseln", "{style}  Spielweise", "{coach}  Trainer"]
 const MAP := Rect2(1070, 566, 190, 130)
 
 var game: GameManager
@@ -19,7 +19,7 @@ var _font: Font
 func setup(p_game: GameManager) -> void:
 	game = p_game
 	name = "TvHud"
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	size = Vector2(1280, 720) # The whole layer is moved to the middle of wide or tall windows
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = ThemeDB.fallback_font
 
@@ -73,22 +73,23 @@ func _draw_score() -> void:
 		draw_rect(Rect2(x, y, 176, 40), INK)
 		_text("TRAINING", Vector2(x, y + 28), 21, PALE, 176, HORIZONTAL_ALIGNMENT_CENTER)
 		return
-	var home := game.home_team_data
-	var away := game.away_team_data
+	var sides := game.shown_sides()
+	var home := game.team_of(sides[0])
+	var away := game.team_of(sides[1])
 	draw_rect(Rect2(x, y, 312, 40), INK)
 	draw_rect(Rect2(x, y, 7, 40), home.primary_color)
 	draw_rect(Rect2(x + 213, y, 7, 40), away.primary_color)
 	_text(home.short_name, Vector2(x + 7, y + 28), 21, PALE, 66, HORIZONTAL_ALIGNMENT_CENTER)
 	draw_rect(Rect2(x + 73, y, 74, 40), Color(0.96, 0.97, 1.0, 0.96))
-	_text("%d : %d" % [game.score_home, game.score_away], Vector2(x + 73, y + 29), 24, Color(0.05, 0.08, 0.14), 74, HORIZONTAL_ALIGNMENT_CENTER)
+	_text("%d : %d" % [game.goals_of(sides[0]), game.goals_of(sides[1])], Vector2(x + 73, y + 29), 24, Color(0.05, 0.08, 0.14), 74, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(away.short_name, Vector2(x + 147, y + 28), 21, PALE, 66, HORIZONTAL_ALIGNMENT_CENTER)
 	var minute := int(game.match_minute)
 	_text("%02d:%02d" % [minute, int((game.match_minute - minute) * 60.0)], Vector2(x + 220, y + 28), 20, Color(1.0, 0.88, 0.35), 92, HORIZONTAL_ALIGNMENT_CENTER)
 	var half: String = ["1. Halbzeit", "2. Halbzeit", "Verlängerung", "Verlängerung"][clampi(game.current_half - 1, 0, 3)]
 	if game.shootout.active:
 		half = "Elfmeterschießen  %s" % game.shootout.score_text()
-	elif game.knockout:
-		half += "  ·  Pokal" if not game.is_friendly_match else ""
+	elif not game.is_friendly_match and game.competition != "":
+		half += "  ·  " + game.competition
 	draw_rect(Rect2(x, y + 40, 312, 22), Color(0.04, 0.07, 0.12, 0.66))
 	_text(half, Vector2(x + 10, y + 56), 13, Color(0.78, 0.86, 0.96))
 	if message_time > 0.0 and message != "" and not game._is_presentation():

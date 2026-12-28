@@ -8,6 +8,8 @@ signal closed(mode: String)
 signal team_changed()
 
 var career: CareerManager
+signal style_changed(style: int)
+var style_select: OptionButton
 var mode := "friendly"
 var club_select: OptionButton
 var opponent_select: OptionButton
@@ -75,6 +77,14 @@ func _init() -> void:
 	decision_row = decision_select.get_parent()
 	decision_select.add_item("ist erlaubt")
 	decision_select.add_item("Verlängerung + Elfmeter")
+	style_select = _choice(left, "Spielweise")
+	style_select.name = "StyleSelect"
+	for i in range(MatchEvents.STYLES.size()):
+		style_select.add_item(MatchEvents.STYLES[i])
+	style_select.select(2)
+	style_select.item_selected.connect(func(index: int) -> void:
+		style_changed.emit(index - 2)
+		hint.text = "%s: %s" % [MatchEvents.STYLES[index], MatchEvents.STYLE_TEXTS[index]])
 	couch_select = _choice(left, "Zu zweit")
 	couch_row = couch_select.get_parent()
 	couch_select.add_item("Gegeneinander")
@@ -228,13 +238,16 @@ func _on_club_changed() -> void:
 func refresh() -> void:
 	var team := my_team()
 	var opponent := career.clubs[maxi(opponent_select.selected, 0)]
+	# The host comes first.
+	var first := team if venue_select.selected == 0 else opponent
+	var second := opponent if venue_select.selected == 0 else team
 	match mode:
-		"career": title.text = "%s  –  %s gegen %s" % ["POKAL, " + career.cup_round_name() if career.is_next_match_cup() else "SPIELTAG %d" % mini(career.current_matchday, career.total_matchdays), team.team_name, opponent.team_name]
+		"career": title.text = "%s  –  %s gegen %s" % [career.next_match_title().to_upper(), first.team_name, second.team_name]
 		"network": title.text = "DEINE MANNSCHAFT"
-		_: title.text = "%s  gegen  %s" % [team.team_name, opponent.team_name]
+		_: title.text = "%s  gegen  %s" % [first.team_name, second.team_name]
 	var host := team if mode == "network" or venue_select.selected == 0 else opponent
-	ground_label.text = "Stadion: %s\nStärke: %d%s" % [StadiumLook.FINAL.name if mode == "career" and career.is_cup_final() else StadiumLook.of(host.team_id).name, team.get_team_rating(),
-		"" if mode == "network" else "  gegen  %d" % opponent.get_team_rating()]
+	ground_label.text = "Stadion: %s\nStärke: %d%s" % [StadiumLook.FINAL.name if mode == "career" and career.is_final() else StadiumLook.of(host.team_id).name, team.get_team_rating() if mode == "network" else first.get_team_rating(),
+		"" if mode == "network" else "  gegen  %d" % second.get_team_rating()]
 	var keep := [_selected(starters), _selected(bench)]
 	starters.clear()
 	bench.clear()
@@ -242,7 +255,7 @@ func refresh() -> void:
 		var p := team.squad[i]
 		var list := starters if i < 11 else bench
 		var index := list.add_item("%-3s  #%02d  %s   %d   ★ %s%s" % [p.role, p.shirt_number, p.player_name, p.get_overall_rating(), Talents.title(p.talent),
-			"   %s" % p.out_reason if p.matches_out > 0 else ""])
+			("   %s" % p.out_reason if p.matches_out > 0 else "") + ("   Kraft %d%%" % roundi(100.0 - p.tired) if mode == "career" and p.tired >= 3.0 else "")])
 		list.set_item_tooltip(index, Talents.text(p.talent))
 		if p.matches_out > 0:
 			list.set_item_custom_fg_color(index, Color(1.0, 0.45, 0.40))

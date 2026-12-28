@@ -103,6 +103,15 @@ func run_host() -> void:
 	check(await wait_until(func() -> bool: return game.match_state == S.PLAYING, 12.0) and game.events.penalty_aim.x > 0.6, "Guest aims and takes his penalty (%s)" % game.events.penalty_aim)
 	await pause(1.5)
 	await wait_until(func() -> bool: return game.match_state == S.PLAYING, 20.0)
+	game.events._setup_penalty("Home")
+	var guest_keeper := game.away_active
+	check(guest_keeper.role == "GK" and guest_keeper.penalty_human, "The guest stands in goal against my penalty")
+	game.events.take_kick("shoot", 0.66)
+	check(game.match_state == S.PENALTY, "I have to wait for the whistle")
+	check(await wait_until(func() -> bool: return guest_keeper.dive_called, 10.0) and game.events.penalty_dance > 0.4 and guest_keeper.dive_call != 0.0, "The guest danced (%.1f m) and chose a corner" % game.events.penalty_dance)
+	game.events.take_kick("shoot", 0.66)
+	await pause(3.0)
+	await wait_until(func() -> bool: return game.match_state == S.PLAYING, 20.0)
 	await pause(4.0) # The commentator finishes his sentence
 	var hurt := game.away_players[7]
 	game.events.injure(hurt)
@@ -196,8 +205,20 @@ func run_guest() -> void:
 	key = key.duplicate()
 	key.pressed = false
 	Input.parse_input_event(key)
-	await pause(0.1)
+	check(await wait_until(func() -> bool: return "FREI" in game.goal_banner.text, 8.0), "Guest hears the whistle")
 	game._human_action("shoot", 0.66)
+	await pause(1.0)
+	check(await wait_until(func() -> bool: return game.match_state == S.PENALTY and game.on_the_line(), 30.0), "Guest is the keeper")
+	key = key.duplicate()
+	key.pressed = true
+	Input.parse_input_event(key)
+	check(await wait_until(func() -> bool: return "FREI" in game.goal_banner.text, 8.0), "Whistle again")
+	await pause(0.2)
+	game._press_action("shoot", KEY_R)
+	await pause(0.3)
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
 	check(await wait_until(func() -> bool: return game.career_menu.visible, 35.0), "Injury calls the guest")
 	await pause(0.3)
 	game.career_menu._on_coach_substitute()

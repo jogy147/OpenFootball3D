@@ -54,11 +54,12 @@ var _target := "main"             # "main" or "top": the south roof hides while 
 var _design := {}
 var _club := Color.BLUE
 var _night := false
+var _surface := ""                # Photographed surface for what is "solid" at the moment
 var quads: Array = []             # Seats for the crowd: front-left, front-right, back-left, back-right
 
 
 static func has(id: String) -> bool:
-	return DESIGNS.has(id)
+	return DESIGNS.has(id) or ClubBook.GROUNDS.has(id)
 
 
 # Returns the stadium; its child "SouthTop" may be hidden. "quads" receives the seat areas.
@@ -68,7 +69,7 @@ static func build(id: String, look: Dictionary, club: Color, lod: String, seat_q
 
 
 func _build(id: String, look: Dictionary, club: Color, lod: String, seat_quads: Array) -> Node3D:
-	_design = DESIGNS[id]
+	_design = DESIGNS[id] if DESIGNS.has(id) else ClubBook.design(id)
 	_club = club
 	_night = look.sky.get_luminance() < 0.25
 	var root := Node3D.new()
@@ -201,7 +202,13 @@ func _is_gate(a: Array, b: Array) -> bool:
 
 # ------------------------------------------------------------------ parts
 
+# What the walls of this ground are made of
+func _wall_surface() -> String:
+	return {"brick": "ziegel", "castle": "burgmauer", "arches": "sandstein", "arcade": "sandstein", "columns": "sandstein", "wood": "holz"}.get(_design.facade, "beton")
+
+
 func _stand(line: Dictionary) -> void:
+	_surface = "beton_boden"
 	var points: Array = line.points
 	var tiers := _tiers(line.side)
 	var seat: Color = _design.get(line.side + "_seat", _design.seat)
@@ -249,6 +256,7 @@ func _stand(line: Dictionary) -> void:
 
 
 func _roof(line: Dictionary) -> void:
+	_surface = "" if _design.has("membrane") or _design.has("cushion_roof") or _design.has("solar") else "blech"
 	var points: Array = line.points
 	var roof: Array = _design.roof
 	var color: Color = _design.roof_color
@@ -326,6 +334,7 @@ func _roof(line: Dictionary) -> void:
 
 # Timber roof with a ridge, like a barn, open towards the pitch
 func _gable(line: Dictionary) -> void:
+	_surface = "schiefer"
 	var points: Array = line.points
 	var back := _depth(line.side) + 1.5
 	var top: float = float(_tiers(line.side)[-1][3])
@@ -346,6 +355,7 @@ func _gable(line: Dictionary) -> void:
 			var ra := _at(a, slope[1], ridge)
 			var rb := _at(b, slope[1], ridge)
 			_quad(ea.lerp(ra, t0), eb.lerp(rb, t0), eb.lerp(rb, t1), ea.lerp(ra, t1), color.lightened(0.07 * (k % 2)))
+	_surface = "holz"
 	for i in range(0, points.size(), 2):
 		var p: Array = points[i]
 		if absf(p[0].x) < 3.0 and p[0].z < 0.0:
@@ -361,6 +371,7 @@ func _gable(line: Dictionary) -> void:
 
 
 func _facade(line: Dictionary) -> void:
+	_surface = _wall_surface()
 	var points: Array = line.points
 	var style: String = _design.facade
 	var wall: Color = _design.wall
@@ -469,8 +480,11 @@ func _facade(line: Dictionary) -> void:
 				_slab(a, b, out - 2.4, out + 0.3, top - 0.7, 0.7, wall.lightened(0.08))
 			"embankment":
 				# The old bowl: a grass wall around the new stadium
+				_surface = "wiese"
 				_quad(_at(a, out + 20.0, 0), _at(b, out + 20.0, 0), _at(b, out + 6.0, 10.0), _at(a, out + 6.0, 10.0), Color(0.24, 0.42, 0.18).lightened(0.04 * (i % 2)))
+				_surface = "pflaster"
 				_quad(_at(a, out + 6.0, 10.0), _at(b, out + 6.0, 10.0), _at(b, out + 1.0, 10.0), _at(a, out + 1.0, 10.0), Color(0.60, 0.57, 0.50))
+				_surface = "beton"
 				_quad(_at(a, out, 0), _at(b, out, 0), _at(b, out, hb + 2.0), _at(a, out, ha + 2.0), wall)
 				if i % 5 == 2:
 					_beam(_at(a, out + 7.0, 10.3), _at(a, out - 1.0, 12.5), 1.6, Color(0.75, 0.76, 0.80))
@@ -478,6 +492,7 @@ func _facade(line: Dictionary) -> void:
 
 
 func _landmarks() -> void:
+	_surface = ""
 	var out := _depth("north") + 3.0
 	# Covered way from the tunnel to the stand where the stand is further back
 	var north := -34.5 if _design.ring == "oval" else -HZ - _push()
@@ -567,6 +582,7 @@ func _landmarks() -> void:
 	_target = "main"
 	if _design.has("moat"):
 		var wall: Color = _design.wall
+		_surface = "burgmauer"
 		for x: float in [-1.0, 1.0]:
 			for z: float in [-1.0, 1.0]:
 				_target = "top" if z > 0.0 else "main"
@@ -577,6 +593,7 @@ func _landmarks() -> void:
 				_beam(foot + Vector3(0, 38, 0), foot + Vector3(0, 43, 0), 0.25, Color(0.3, 0.3, 0.3))
 				_quad(foot + Vector3(0, 43, 0), foot + Vector3(4, 43, 0), foot + Vector3(4, 40.6, 0), foot + Vector3(0, 40.6, 0), _club)
 		_target = "main"
+		_surface = ""
 		# Water around the walls, with a bridge
 		for line: Dictionary in _lines():
 			for i in range(line.points.size() - 1):
@@ -640,8 +657,9 @@ func _landmarks() -> void:
 
 
 func _ground() -> void:
+	_surface = "pflaster"
 	# Forecourt under the stands, and a running track where there is one
-	var paving := Color(0.36, 0.37, 0.39)
+	var paving := Color(0.40, 0.39, 0.37)
 	for line: Dictionary in _lines():
 		var points: Array = line.points
 		for i in range(points.size() - 1):
@@ -650,10 +668,12 @@ func _ground() -> void:
 			if line.closed:
 				var ia: Vector3 = Vector3(clampf(a[0].x, -35.0, 35.0), -0.02, clampf(a[0].z, -25.0, 25.0))
 				var ib: Vector3 = Vector3(clampf(b[0].x, -35.0, 35.0), -0.02, clampf(b[0].z, -25.0, 25.0))
+				_surface = "asphalt" if _design.has("track") else "wiese"
 				_quad(ia, ib, b[0] + Vector3(0, -0.02, 0), a[0] + Vector3(0, -0.02, 0), _design.get("track", Color(0.20, 0.42, 0.20)))
 				if _design.has("track"):
 					for lane in [0.25, 0.5, 0.75]:
 						_quad(ia.lerp(a[0], lane) + Vector3(0, 0.03, 0), ib.lerp(b[0], lane) + Vector3(0, 0.03, 0), ib.lerp(b[0], lane + 0.025) + Vector3(0, 0.03, 0), ia.lerp(a[0], lane + 0.025) + Vector3(0, 0.03, 0), Color(0.95, 0.95, 0.95))
+			_surface = "pflaster"
 			_quad(_at(a, 0, -0.1), _at(b, 0, -0.1), _at(b, 40, -0.1), _at(a, 40, -0.1), paving)
 	if _design.ring == "rect":
 		for x: float in [-1.0, 1.0]:
@@ -675,16 +695,25 @@ func _furniture(root: Node3D, lod: String) -> void:
 # ------------------------------------------------------------------ geometry
 
 func _store(kind: String) -> Dictionary:
+	if kind == "solid" and _surface != "":
+		kind = _surface
 	var key := _target + "/" + kind
 	if not _parts.has(key):
-		_parts[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray()}
+		_parts[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "t": PackedFloat32Array(),
+			"size": Surface.size(kind) if Surface.has(kind) else 1.0, "turned": kind == "holz"}
 	return _parts[key]
 
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, color: Color, kind: String = "solid") -> void:
 	var part := _store(kind)
 	var normal := (c - a).cross(b - a).normalized()
+	# The texture lies flat on every face, upright on walls.
+	var along := Vector3.UP.cross(normal).normalized() if absf(normal.y) < 0.97 else Vector3.RIGHT
+	var up := normal.cross(along)
 	for p: Vector3 in [a, b, c]:
+		var at := Vector2(p.dot(along), -p.dot(up)) / float(part.size)
+		part.u.append(Vector2(at.y, at.x) if part.turned else at)
+		part.t.append_array([along.x, along.y, along.z, 1.0])
 		part.v.append(p)
 		part.n.append(normal)
 		part.c.append(color)
@@ -760,7 +789,7 @@ func _arch(foot: Vector3, along: Vector3, width: float, height: float, color: Co
 
 func _mesh(target: String) -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
-	for kind: String in ["solid", "glow", "glass"]:
+	for kind: String in ["solid", "glow", "glass"] + Surface.KINDS.keys():
 		var key := target + "/" + kind
 		if not _parts.has(key):
 			continue
@@ -769,10 +798,17 @@ func _mesh(target: String) -> MeshInstance3D:
 		arrays[Mesh.ARRAY_VERTEX] = _parts[key].v
 		arrays[Mesh.ARRAY_NORMAL] = _parts[key].n
 		arrays[Mesh.ARRAY_COLOR] = _parts[key].c
+		if Surface.has(kind):
+			arrays[Mesh.ARRAY_TEX_UV] = _parts[key].u
+			arrays[Mesh.ARRAY_TANGENT] = _parts[key].t
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, Surface.material(kind))
+			continue
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var material := StandardMaterial3D.new()
 		material.vertex_color_use_as_albedo = true
 		material.vertex_color_is_srgb = true
+		material.albedo_color = Color.WHITE if kind == "glow" else Color(0.80, 0.80, 0.79) # White must not glare
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		material.roughness = 0.9
 		if kind == "glow":

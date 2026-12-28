@@ -16,6 +16,8 @@ class_name TeamData
 var squad: Array[PlayerData] = []
 var tactical_offsets: Array[Vector3] = []
 
+var form := 0.0        # How the season goes, in points of strength; the same in the league and in the cups
+
 # League Standings Stats
 var played: int = 0
 var wins: int = 0
@@ -134,6 +136,15 @@ func get_team_rating() -> int:
 	return int(round(float(total) / float(count)))
 
 
+# How tired the first eleven is on average (0 fresh to 35)
+func tiredness() -> float:
+	var sum := 0.0
+	var count := mini(11, squad.size())
+	for i in range(count):
+		sum += squad[i].tired
+	return sum / maxf(count, 1)
+
+
 func get_goal_difference() -> int:
 	return goals_for - goals_against
 
@@ -236,7 +247,7 @@ static func create_preset_team(
 		var sht := base_ovr + bench_penalty + (6.0 if role == "ST" else (-8.0 if role == "GK" else -1.0)) + float((i * 5) % 5 - 2)
 		var pas := base_ovr + bench_penalty + (5.0 if role == "MID" else 0.0) + float((i * 7) % 5 - 2)
 		var ctl := base_ovr + bench_penalty + (4.0 if role != "GK" else -5.0) + float((i * 4) % 5 - 2)
-		var p_name_str := PlayerNames.full(club_number * 15 + i)
+		var p_name_str := PlayerNames.full(club_number * 15 + i) if club_number < 16 else ClubBook.player_name(club_number, p_id, i, role)
 		var pd := PlayerData.new(p_name_str, numbers[i], role, spd, sta, sht, pas, ctl, 25)
 		pd.age = Generations.starting_age(pd, i + club_number)
 		Generations.give_potential(pd)

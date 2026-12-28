@@ -8,6 +8,7 @@ const LINES := {
 	"gruss_freundschaft": [3, "Herzlich willkommen zum Freundschaftsspiel! Aber geschenkt wird sich hier heute nichts, das kann ich Ihnen versprechen.", "Hallo zusammen! Es geht nur um die Ehre, und das ist ja bekanntlich das Wichtigste."],
 	"gruss_pokal": [3, "Pokalabend, liebe Fußballfreunde! Heute gibt es kein Morgen: Wer verliert, ist raus!", "Willkommen im Pokal! Und der hat ja bekanntlich seine eigenen Gesetze."],
 	"gruss_finale": [5, "Das ist er, der Tag, von dem alle geträumt haben! Willkommen zum Pokalfinale! Und das sind die Finalisten:"],
+	"gruss_koenigsklasse": [3, "Flutlicht an, Gänsehaut an! Das ist die Königsklasse, die Besten aus ganz Europa!", "Königsklasse, liebe Fußballfreunde! Auf diese Abende arbeitet ein Verein ein ganzes Jahr lang hin."],
 	"hinspiel_heim": [3, "Das erste Duell in dieser Saison ging an die Gastgeber. Die Gäste haben also noch eine Rechnung offen."],
 	"hinspiel_gast": [3, "Das erste Duell in dieser Saison haben die Gäste gewonnen. Das wollen die Hausherren heute geraderücken!"],
 	"hinspiel_remis": [3, "Im ersten Duell dieser Saison gab es keinen Sieger. Höchste Zeit, das zu klären!"],
@@ -90,17 +91,18 @@ static func program(game: GameManager) -> Array[String]:
 	var host: String = game.team_of(game.venue_side).team_id
 	var guest: String = game.team_of("Away" if game.venue_side == "Home" else "Home").team_id
 	var result: Array[String] = []
+	var euro := not game.is_friendly_match and game.career.is_next_match_euro()
 	if not game.is_friendly_match and game.career.is_cup_final():
 		result.assign(["gruss_finale", "name_" + host, "name_" + guest])
 	else:
-		result.append("gruss_" + ("freundschaft" if game.is_friendly_match else ("pokal" if game.knockout else "liga")))
+		result.append("gruss_" + ("freundschaft" if game.is_friendly_match else ("koenigsklasse" if euro else ("pokal" if game.knockout else "liga"))))
 		result.append_array(["heim_" + host, "gast_" + guest] as Array[String])
-	var earlier := "" if game.is_friendly_match or game.knockout else _first_leg(game.career)
+	var earlier := "" if game.is_friendly_match or game.knockout or euro else _first_leg(game.career)
 	if earlier != "":
 		result.append(earlier)
 	else:
 		result.append(["duell", "story_" + host, "story_" + guest].pick_random())
-	return result.filter(func(key: String) -> bool: return LINES.has(key))
+	return result.filter(func(key: String) -> bool: return not Commentary.entry(key).is_empty())
 
 
 # The true result of this season's first match between the two

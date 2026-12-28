@@ -1,11 +1,11 @@
 # OpenFootball3D 2.4 – Linux & Windows
 
 <!-- current-release-16 -->
-Aktuelle Testversion: **2.4.1** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
+Aktuelle Testversion: **2.5.1** für Linux (DEB, amd64) und Windows 10/11 (Setup oder Portable-ZIP, x64).
 
 **[Downloads und Installationshinweise](https://github.com/jogy147/OpenFootball3D/releases/latest)** · **[Feedback und Fehler melden](https://github.com/jogy147/OpenFootball3D/issues)**
 
-Der Quellcode hier entspricht der Version 2.4. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
+Der Quellcode hier entspricht der Version 2.5. Die älteren Abschnitte unten dokumentieren die Entwicklungshistorie. Die Windows-Version hat einen automatisierten Start- und Installationstest bestanden; ein manueller grafischer Spieltest steht noch aus.
 
 
 Ein eigenständiges, freies 3D-Fußballspiel mit Karrieremodus in **Godot 4.3 (GDScript, Compatibility/OpenGL-3-Renderer)** – frei von kostenpflichtigen Diensten oder urheberrechtlich geschützten Fremd-Assets und speziell für integrierte Intel-/AMD-Laptop-Grafikchips unter Kubuntu optimiert.
@@ -71,6 +71,9 @@ sudo apt remove openfootball3d
 
 ## Lizenz- und Urheberrechtshinweise
 
+- **Texturen und Himmel (`assets/optik/`):** Poly Haven, CC0 1.0.
+- **Bewegungen (`assets/animations/bewegungen.res`):** Mesh2Motion, CC0 1.0.
+- **Körper der Spieler (`assets/figuren/`):** abgeleitet aus dem MakeHuman-Grundmodell, CC0 1.0. Vereine, Sponsoren und Personen sind erfunden.
 - **Projektcode & prozedurale Inhalte (`scripts/`, `scenes/`, `icon.svg`):** Im Repository wurde bisher keine Open-Source-Lizenzdatei (`LICENSE`) vergeben; es gelten die Urheberrechte des Projekterstellers (keine fremden FIFA-/EA-Assets enthalten). Details siehe [packaging/copyright](file:///workspaces/OpenFootball3D/packaging/copyright).
 - **Laufzeit-Engine:** Basiert auf der offiziellen **Godot Engine v4.3-stable** (MIT/Expat-Lizenz, © Godot Engine contributors) sowie FreeType / Xiph / zlib. Vollständige Lizenztexte werden im Paket unter `/usr/share/doc/openfootball3d/copyright` mitgeliefert.
 
@@ -360,3 +363,47 @@ Test: `verify_match_v24.gd`
 - Gilt im Spiel, im Elfmeterschießen, beim Training, zu zweit und im Netzspiel (beide brauchen dieselbe Version).
 
 Test: `verify_match_v241.gd`
+
+### 2.5.1 – Anstoß und Schwierigkeit
+
+- **Anstoß:** Kein Gegner im Mittelkreis und alle in der eigenen Hälfte, bis der Ball gespielt ist. Die Uhr beginnt mit dem Ball.
+- **Schwierigkeit:** In der Karriere spielt der Computer von der Regionalliga bis zur 1. Liga und Königsklasse immer besser, zusätzlich zur Einstellung Leicht/Normal/Schwer. Im Pokal zählt die Liga des Gegners.
+
+Test: `tests/verify_match_v251.gd`
+
+### 2.5.0 – Von der Regionalliga in die Königsklasse
+
+- **Neue Grafik:** Spieler mit echtem Körperbau, Gesichtern, Frisuren und Faltenwurf, Trikots mit Muster, Wappen, Sponsor, Name und Nummer. Fotografierte Oberflächen und Himmel rund ums Stadion.
+- **Neue Bewegungen:** natürliches Laufen und Sprinten, Seit- und Rückwärtsschritte, Salto, Tänze und Siegerfaust; jeder Spieler jubelt auf seine Art.
+- **Grafik: Automatisch** beginnt passend zur Grafikkarte und schaltet von selbst zurück, wenn das Spiel ruckelt. Fest einstellbar in den Einstellungen.
+- **Neue Karriere mit Vereinswahl:** Jeder der 32 deutschen Vereine ist wählbar. Er startet auf Wunsch ganz unten in der Regionalliga mit einer passenden kleinen Mannschaft oder in seiner eigenen Liga.
+- **Vier Ligen:** 1. Liga, 2. Liga, 3. Liga und Regionalliga mit je acht Vereinen, zwei steigen auf, zwei steigen ab.
+- **Pokal mit 32 Vereinen** und fünf Runden.
+- **Königsklasse:** Die zwei Besten der 1. Liga treten gegen 14 erfundene Vereine aus Europa an, erst in Vierergruppen, dann im K.-o.-System.
+- **Dreifache Belastung:** Spiele unter der Woche stecken in den Beinen. Die Kraft steht im Kader, wer nicht wechselt, geht müde ins Spiel.
+- **Abstoß nach Regel:** Erst wenn alle den Strafraum verlassen haben, darf der Torwart abstoßen.
+- **Saisonform:** Wer gut in Form ist, ist es in Liga und Pokal. Ein Absteiger holt nicht mehr nebenbei den Pokal.
+- **Fünf Spielweisen:** Mauern, Kontern, Ausgewogen, Offensiv, Alles nach vorn. Einstellbar vor dem Spiel, beim Trainer und während des Spiels mit G oder dem linken Stick (drücken). Bei Ballbesitz rücken jetzt auch Mittelfeld und Außenverteidiger auf und laufen sich frei.
+- **30 neue Vereine mit eigenem Stadion**, vom Heidesportplatz bis zum Estadio Corona.
+- **Transfermarkt, Preise und Einnahmen** passen zur Liga.
+- **Der Gastgeber steht immer vorn**, auch wenn du auswärts spielst: auf der Anzeige, im Vorspann, in der Halbzeit und in der Statistik.
+- **Die Torwiederholung kommt immer.** Überspringen lässt sie sich erst, wenn sie läuft.
+- Laufende Karrieren gehen weiter: Verein, Tabelle und Geld bleiben, die Königsklasse kommt mit der nächsten Saison dazu.
+
+### 2.4.3 – Ball abnehmen, Torwart beim Elfmeter, alles mit dem Controller
+
+- **Ball abnehmen:** Die Zweikampf-Taste ist jetzt ein kurzer Einsatz zum Ball statt eines einzigen Augenblicks. Von vorn und von der Seite klappt es aus gut zwei Metern, nur direkt von hinten schirmt der Gegner den Ball ab. Ein Fehlversuch kostet weniger als eine Sekunde.
+- **Du spielst immer den Mann am Ball.** Holt ein Mitspieler den Ball, steuerst du ihn sofort.
+- **Torwart beim Elfmeter:** Beim Elfmeter gegen dich bist du der Torwart. Erst tanzt du auf der Linie, dann pfeift der Schiedsrichter den Ball frei, dann springst du: Ecke halten und Schuss oder Zweikampf drücken. Wer sich auf eine Seite stellt, lockt den Schützen in die andere, viel Bewegung macht ihn nervös. Gilt auch im Elfmeterschießen und zu zweit.
+- **Alle Menüs mit dem Controller:** Stick oder Steuerkreuz gehen dorthin, wo sie hinzeigen, LB und RB durch alles der Reihe nach, A geht vom Spieler weiter zur Bank und zum Auswechseln, B einen Schritt zurück, Start pfeift an. Ein heller Rahmen zeigt, wo du bist. Auch der Code fürs Netzspiel lässt sich mit dem Stick schreiben.
+- **Abseits mit Standbild:** Nach dem Pfiff zeigt das Bild den Moment des Passes mit Linie, rotem Ring und Abstand. Bis zu 40 Zentimeter gelten jetzt als gleiche Höhe.
+- **Neue Übungen** auf dem Trainingsplatz: „Ball abnehmen“ und „Elfmeter halten“.
+- **Große Bildschirme:** Menüs und Anzeigen wachsen mit dem Fenster und bleiben in der Mitte.
+- Fürs Netzspiel brauchen beide 2.4.3.
+
+### 2.4.2 – Torschuss mit Kraftbalken, Fehler beim Elfmeter behoben
+
+- **Torschuss mit Kraftbalken:** Kurz tippen schießt wie bisher, halten lädt den Balken, schneller als beim Pass. Bis etwa drei Viertel bleibt der Schuss sicher, ganz voll geht er meist drüber. Gilt auch für angeschnittene Schüsse und Freistöße.
+- Nach verwandelten Elfmetern im Training und im Elfmeterschießen sagte der Kommentator manchmal, der Ball sei knapp vorbei.
+- Sehr harte Schüsse ins Tor konnten im Training als „Daneben“ zählen.
+- Verschossene Elfmeter fliegen sichtbar weiter, dazu steht „DRÜBER!“ oder „VORBEI!“ im Bild. Das Tornetz hat jetzt auch oben einen Widerstand.

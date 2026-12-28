@@ -115,7 +115,15 @@ func summary(game: GameManager) -> Dictionary:
 	]
 	var winner := "Home" if game.score_home > game.score_away else ("Away" if game.score_away > game.score_home else "")
 	var star := best_player(winner)
-	return {"rows": rows, "goals": goals.duplicate(true), "home": game.home_team_data.team_name, "away": game.away_team_data.team_name,
-		"score": "%d : %d" % [game.score_home, game.score_away], "extra": game.result_note(),
-		"home_color": game.home_team_data.primary_color, "away_color": game.away_team_data.primary_color,
+	var shown := goals.duplicate(true)
+	var sides := game.shown_sides()
+	if sides[0] == "Away":
+		# Played away: the host on the left, like on every other board
+		for row: Array in rows:
+			row.assign([row[0], row[2], row[1], row[4], row[3]])
+		for entry: Dictionary in shown:
+			entry.side = "Home" if entry.side == "Away" else "Away"
+	return {"rows": rows, "goals": shown, "home": game.team_of(sides[0]).team_name, "away": game.team_of(sides[1]).team_name,
+		"score": "%d : %d" % [game.goals_of(sides[0]), game.goals_of(sides[1])], "extra": game.result_note(),
+		"home_color": game.team_of(sides[0]).primary_color, "away_color": game.team_of(sides[1]).primary_color,
 		"star": "" if star == null else "%s   Note %.1f" % [star.player_name, rating(star, winner)]}

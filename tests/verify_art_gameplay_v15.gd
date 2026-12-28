@@ -15,13 +15,13 @@ func _run() -> void:
 	var all_players := game.home_players+game.away_players
 	for p in all_players:
 		if not check(p.visual.art_rig != null and p.visual.art_rig.get_bone_count()==23 and p.visual.art_animation != null and not p.visual.torso_pivot.visible,"Visible imported rig for "+p.name):return
-		if not check(p.visual.art_animation.get_animation_list().size()==18,"18 clips on "+p.name):return
+		if not check(p.visual.art_animation.get_animation_list().size()==31,"31 clips on "+p.name):return
 		var found := false
 		for node in p.visual.art_model.find_children("*","MeshInstance3D",true,false):
 			var mesh := node as MeshInstance3D
 			for i in range(mesh.mesh.get_surface_count()):
 				var mat := mesh.get_surface_override_material(i) as StandardMaterial3D
-				if mat != null and mat.albedo_texture == preload("res://scripts/football_art.gd").jersey_texture(p.visual.kit_jersey,p.shirt_number):
+				if mat != null and mat.albedo_texture == FigureLook.shirt_picture(p.visual.kit_jersey,p.visual.kit_shorts,p.shirt_number,p.visual.kit_person,p.role=="GK"):
 					found=true
 		if not check(found,"Team jersey override and individual number: "+p.name):return
 	print("[PASS] 22 imported 23-bone rigs with 18 animations and dynamic shirts; stadium/pitch/ball; original ball collider.")

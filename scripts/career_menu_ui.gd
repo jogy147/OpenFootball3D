@@ -20,19 +20,28 @@ signal training_requested(mode: String)
 signal asset_quality_changed(lod: String, stadium_size: String)
 signal graphics_settings_changed(preset_id: String, show_stadium: bool, shadows_on: bool, cam_zoom: float)
 
-enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE, TRAINING, STATS, KEYS }
+enum ScreenTab { MAIN_MENU, CAREER_HUB, SETTINGS, COACH, NETWORK, PREPARE, TABLE, TRAINING, STATS, KEYS, NEW_CAREER }
 
 var career: CareerManager = null
 var current_tab: ScreenTab = ScreenTab.MAIN_MENU
+const HINT := "Stick/Steuerkreuz bewegen · ←/→ Wert ändern · A wählen · B zurück · LB/RB alles der Reihe nach · Start Spielfeld"
+var focus_frame: Panel
+var new_career_panel: Control
+var new_clubs: ItemList
+var new_from: OptionButton
+var new_text: Label
+var typing: LineEdit = null       # The controller writes into this field
+var _focus_rect := Rect2()
 var selected_squad_index: int = 9
 var swap_source_index: int = -1
 
 # Graphics Settings State (Optimized by default for Intel HD/UHD GPUs)
 var gfx_preset: String = "Intel_Optimized"
-var art_lod := "low"
+var art_lod := "auto"
+var auto_step := -1                     # What the automatic choice has found out about this computer
 var art_stadium := "club"         # The home club's own ground
 var gfx_show_stadium: bool = true
-var gfx_shadows: bool = false
+var gfx_shadows: bool = true
 var gfx_cam_zoom: float = 1.0
 
 # UI Containers
@@ -133,6 +142,10 @@ func show_tab(tab: ScreenTab) -> void:
 		training_panel.visible = (tab == ScreenTab.TRAINING)
 	if stats_panel != null:
 		stats_panel.visible = (tab == ScreenTab.STATS)
+	if new_career_panel != null:
+		new_career_panel.visible = (tab == ScreenTab.NEW_CAREER)
+		if tab == ScreenTab.NEW_CAREER:
+			_refresh_new_career()
 	if keys_panel != null:
 		keys_panel.visible = (tab == ScreenTab.KEYS)
 		_stop_capture()
@@ -147,8 +160,8 @@ func _build_ui() -> void:
 	var bg := ColorRect.new()
 	bg.name = "Background"
 	bg.color = Color(0.05, 0.08, 0.13, 0.96)
-	bg.custom_minimum_size = Vector2(1280, 720)
-	bg.size = Vector2(1280, 720)
+	bg.position = Vector2(-1280, -720) # Also behind the edges of a window that is not 16:9
+	bg.size = Vector2(3840, 2160)
 	add_child(bg)
 
 	_build_main_menu_panel()
@@ -160,6 +173,7 @@ func _build_ui() -> void:
 	_build_training_panel()
 	_build_stats_panel()
 	_build_keys_panel()
+	_build_new_career_panel()
 	preparation = MatchPreparation.new()
 	add_child(preparation)
 	preparation.kick_off.connect(_on_preparation_done)
@@ -168,15 +182,26 @@ func _build_ui() -> void:
 	preparation.team_changed.connect(func() -> void:
 		if net != null and preparation.mode == "network":
 			net.send_team())
+	_remember("style", preparation.style_select)
 	controller_hint = Label.new()
 	controller_hint.position = Vector2(16, 2)
 	controller_hint.size = Vector2(1248, 24)
 	controller_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controller_hint.add_theme_font_size_override("font_size", 13)
-	controller_hint.text = "Controller: ↑/↓ Fokus · ←/→ Auswahl · A Bestätigen · B Zurück · Start Spielfeld"
+	controller_hint.text = HINT
 	controller_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controller_hint.hide()
 	add_child(controller_hint)
+	focus_frame = Panel.new()
+	focus_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := StyleBoxFlat.new()
+	frame.draw_center = false
+	frame.border_color = Color(0.78, 0.95, 0.29)
+	frame.set_border_width_all(3)
+	frame.set_corner_radius_all(5)
+	focus_frame.add_theme_stylebox_override("panel", frame)
+	focus_frame.hide()
+	add_child(focus_frame)
 
 
 
@@ -203,7 +228,7 @@ func _build_main_menu_panel() -> void:
 	margin.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "OPENFOOTBALL 3D – VERSION 2.4.1"
+	title.text = "OPENFOOTBALL 3D – VERSION 2.5.1"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	vbox.add_child(title)
@@ -227,13 +252,7 @@ func _build_main_menu_panel() -> void:
 	btn_new_career.name = "BtnNewCareer"
 	btn_new_career.text = "Neue Karriere starten"
 	btn_new_career.custom_minimum_size = Vector2(0, 42)
-	btn_new_career.pressed.connect(func() -> void:
-		if career != null:
-			career.start_new_career(maxi(preparation.club_select.selected, 0))
-			career_loaded = true
-			career.save_career()
-		show_tab(ScreenTab.CAREER_HUB)
-	)
+	btn_new_career.pressed.connect(func() -> void: show_tab(ScreenTab.NEW_CAREER))
 	vbox.add_child(btn_new_career)
 
 	# 3. Karriere fortsetzen
@@ -354,7 +373,7 @@ func _build_keys_panel() -> void:
 		grid.add_child(label)
 		for column in 3:
 			var action: String = entry[0]
-			var fixed := column == 2 and not Bindings.PAD.has(action) or column == 1 and action in ["next", "coach"]
+			var fixed := column == 2 and not Bindings.PAD.has(action) or column == 1 and action in ["next", "coach", "style"]
 			var cell := Button.new()
 			cell.custom_minimum_size = Vector2(200, 31)
 			cell.disabled = fixed
@@ -468,9 +487,9 @@ func _build_settings_panel() -> void:
 	vbox.add_child(chk_stadium)
 
 	var chk_shadows := CheckButton.new()
-	chk_shadows.text = "Echtzeit-Schatten aktivieren (Aus = schneller auf Intel HD/UHD)"
-	chk_shadows.button_pressed = false
-	_remember("shadows", chk_shadows)
+	chk_shadows.text = "Schatten auf dem Rasen (Aus = schneller)"
+	chk_shadows.button_pressed = true
+	_remember("shadows_new", chk_shadows) # A new name: the old settings had the shadows off
 	chk_shadows.toggled.connect(func(on: bool) -> void:
 		gfx_shadows = on
 		graphics_settings_changed.emit(gfx_preset, gfx_show_stadium, gfx_shadows, gfx_cam_zoom)
@@ -533,7 +552,7 @@ func _build_settings_panel() -> void:
 	volume_row.add_child(fan_volume)
 	vbox.add_child(volume_row)
 	_option_row(vbox, "Commentary", "commentary", "Kommentator:", ["Stimme und Text", "Nur Text", "Aus"], 0, commentary_changed)
-	_option_row(sides[1], "Difficulty", "difficulty", "Schwierigkeit (Computer):", ["Leicht", "Normal", "Schwer"], 1, difficulty_changed)
+	_option_row(sides[1], "Difficulty", "difficulty", "Schwierigkeit (steigt mit der Liga):", ["Leicht", "Normal", "Schwer"], 1, difficulty_changed)
 
 	var duration_row := HBoxContainer.new()
 	var duration_label := Label.new()
@@ -553,12 +572,14 @@ func _build_settings_panel() -> void:
 
 	var quality := OptionButton.new()
 	quality.name = "ArtQuality"
-	for label in ["Grafik: Niedrig (Intel)","Grafik: Mittel","Grafik: Hoch"]:
+	for label in ["Grafik: Niedrig (schnell)", "Grafik: Mittel", "Grafik: Hoch", "Grafik: Automatisch"]:
 		quality.add_item(label)
-	quality.select(0)
-	_remember("quality", quality)
+	quality.select(3)
+	_remember("quality_new", quality)
 	quality.item_selected.connect(func(idx: int) -> void:
-		art_lod = ["low","medium","high"][idx]
+		art_lod = ["low", "medium", "high", "auto"][idx]
+		if idx == 3 and not loading_settings:
+			auto_step = -1 # Chosen again: measure anew
 		asset_quality_changed.emit(art_lod,art_stadium)
 	)
 	vbox.add_child(quality)
@@ -619,6 +640,7 @@ func save_settings() -> void:
 	if net != null:
 		config.set_value("network", "relay", "" if net.relay_server == NetGame.RELAY_DEFAULT else net.relay_server) # A new default must not be hidden by the old one
 	config.set_value("intro", "done", tutorial_done)
+	config.set_value("picture", "auto_step", auto_step)
 	keys.store(config)
 	if config.save(SETTINGS_PATH) != OK:
 		push_warning("Einstellungen konnten nicht gespeichert werden: " + SETTINGS_PATH)
@@ -629,6 +651,7 @@ func load_settings() -> void:
 	if config.load(SETTINGS_PATH) != OK:
 		return
 	tutorial_done = config.get_value("intro", "done", false) == true
+	auto_step = clampi(int(config.get_value("picture", "auto_step", -1)), -1, 4)
 	_show_tutorial_done()
 	keys.restore(config)
 	keys_changed.emit()
@@ -793,13 +816,14 @@ func _build_table_panel() -> void:
 	rows.add_theme_constant_override("separation", 10)
 	table_panel.add_child(rows)
 	var views := HBoxContainer.new()
-	views.add_theme_constant_override("separation", 12)
+	views.add_theme_constant_override("separation", 6)
 	rows.add_child(views)
-	for entry in [["1. Liga", 1], ["2. Liga", 2], ["Pokal", 3], ["Torjäger", 4], ["Kader-News", 5]]:
+	for entry in [["1. Liga", 1], ["2. Liga", 2], ["3. Liga", 6], ["Regional", 7], ["Pokal", 3], ["Königsklasse", 8], ["Torjäger", 4], ["Kader-News", 5]]:
 		var choose := Button.new()
 		choose.name = "View%d" % entry[1]
 		choose.text = entry[0]
 		choose.custom_minimum_size = Vector2(0, 38)
+		choose.add_theme_font_size_override("font_size", 14)
 		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var number: int = entry[1]
 		choose.pressed.connect(func() -> void:
@@ -874,14 +898,13 @@ func _build_coach_panel() -> void:
 		coach_status.text = "Neue Formation: " + coach_formation.get_item_text(index).trim_prefix("Formation "))
 	bar.add_child(coach_formation)
 	coach_tactic = OptionButton.new()
-	for entry in ["Taktik: Defensiv", "Taktik: Normal", "Taktik: Offensiv"]:
+	for entry: String in MatchEvents.STYLES:
 		coach_tactic.add_item(entry)
 	coach_tactic.item_selected.connect(func(index: int) -> void:
-		if net.guest_match():
-			net.send_coach("tactic", index - 1, 0)
-		else:
-			coach_game.events.tactic["Home"] = index - 1
-		coach_status.text = coach_tactic.get_item_text(index))
+		coach_game.events.choose_style(_coach_side(), index - 2)
+		preparation.style_select.select(index)
+		save_settings()
+		coach_status.text = "%s: %s" % [MatchEvents.STYLES[index], MatchEvents.STYLE_TEXTS[index]])
 	bar.add_child(coach_tactic)
 	var swap := Button.new()
 	swap.name = "BtnSubstitute"
@@ -961,7 +984,7 @@ func _build_training_panel() -> void:
 		var button := Button.new()
 		button.name = "Train_" + mode
 		button.text = "%s  –  %s" % Training.MODES[mode]
-		button.custom_minimum_size = Vector2(0, 48)
+		button.custom_minimum_size = Vector2(0, 44)
 		button.pressed.connect(func() -> void: training_requested.emit(mode))
 		rows.add_child(button)
 	var hint := Label.new()
@@ -974,6 +997,87 @@ func _build_training_panel() -> void:
 	back.custom_minimum_size = Vector2(0, 44)
 	back.pressed.connect(func() -> void: show_tab(ScreenTab.MAIN_MENU))
 	rows.add_child(back)
+
+
+# ------------------------------------------------------------------ a new career
+
+func _build_new_career_panel() -> void:
+	var made := _screen("NewCareerPanel", 760)
+	new_career_panel = made[0]
+	var rows: VBoxContainer = made[1]
+	var title := Label.new()
+	title.text = "NEUE KARRIERE  –  WELCHER VEREIN?"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 24)
+	rows.add_child(title)
+	new_clubs = ItemList.new()
+	new_clubs.name = "NewClubs"
+	new_clubs.custom_minimum_size = Vector2(0, 340)
+	new_clubs.max_columns = 1
+	new_clubs.item_selected.connect(func(_index: int) -> void: _describe_new_career())
+	rows.add_child(new_clubs)
+	new_from = OptionButton.new()
+	new_from.name = "NewFrom"
+	new_from.custom_minimum_size = Vector2(0, 42)
+	new_from.add_item("Ganz unten anfangen: Regionalliga")
+	new_from.add_item("In der Liga des Vereins anfangen")
+	new_from.item_selected.connect(func(_index: int) -> void: _describe_new_career())
+	rows.add_child(new_from)
+	new_text = Label.new()
+	new_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	new_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	new_text.custom_minimum_size = Vector2(0, 76)
+	new_text.modulate = Color(0.85, 0.96, 0.75)
+	rows.add_child(new_text)
+	var bar := _menu_row(rows)
+	_menu_button(bar, "BtnStartCareer", "Karriere starten", _start_new_career)
+	_menu_button(bar, "BtnNewCareerBack", "Zurück", func() -> void: show_tab(ScreenTab.MAIN_MENU))
+
+
+func _refresh_new_career() -> void:
+	if new_clubs.item_count == 0:
+		for i in range(CareerManager.CLUBS.size()):
+			var club: Array = CareerManager.CLUBS[i]
+			if int(club[6]) == 0:
+				continue
+			var index := new_clubs.add_item("%s   –   %s, Stärke %d" % [club[1], CareerManager.LEAGUES[club[6]], int(club[5])], _badge(club[3], club[4]))
+			new_clubs.set_item_metadata(index, i)
+		new_clubs.select(0)
+	_describe_new_career()
+
+
+# A little shirt in the club's colours
+static func _badge(shirt: Color, shorts: Color) -> Texture2D:
+	var image := Image.create(22, 18, false, Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(0, 0, 22, 12), shirt)
+	image.fill_rect(Rect2i(0, 12, 22, 6), shorts)
+	return ImageTexture.create_from_image(image)
+
+
+func _describe_new_career() -> void:
+	var chosen := new_clubs.get_selected_items()
+	if chosen.is_empty():
+		return
+	var club: Array = CareerManager.CLUBS[new_clubs.get_item_metadata(chosen[0])]
+	var text := "%s, zu Hause im Stadion „%s“.  " % [club[1], StadiumLook.of(club[0]).name]
+	if new_from.selected == 0:
+		text += "Dein Verein startet mit einer kleinen Mannschaft in der Regionalliga. Drei Aufstiege bis zur 1. Liga, und dort wartet die Königsklasse!"
+	else:
+		text += "Los geht es in der %s mit Stärke %d." % [CareerManager.LEAGUES[club[6]], int(club[5])]
+	if career != null and career.has_saved_career():
+		text += "\nAchtung: Dein bisheriger Spielstand wird dabei ersetzt."
+	new_text.text = text
+
+
+func _start_new_career() -> void:
+	var chosen := new_clubs.get_selected_items()
+	if career == null or chosen.is_empty():
+		return
+	career.start_new_career(new_clubs.get_item_metadata(chosen[0]), new_from.selected == 0)
+	career_loaded = true
+	career.save_career()
+	show_tab(ScreenTab.CAREER_HUB)
+	status_label.text = "Willkommen bei %s! Ihr startet in der %s." % [career.get_user_club().team_name, CareerManager.LEAGUES[career.get_user_club().division_tier]]
 
 
 func _build_stats_panel() -> void:
@@ -1044,7 +1148,7 @@ func _refresh_coach(focus: Player = null) -> void:
 	for i in range(coach_formation.item_count):
 		if coach_formation.get_item_text(i).ends_with(events.formation[side]):
 			coach_formation.select(i)
-	coach_tactic.select(int(events.tactic[side]) + 1)
+	coach_tactic.select(clampi(int(events.tactic[side]) + 2, 0, 4))
 
 
 func _on_coach_substitute() -> void:
@@ -1082,7 +1186,7 @@ func _build_career_hub_panel() -> void:
 	root_vbox.add_child(top_bar_1)
 
 	header_label = Label.new()
-	header_label.text = "OPENFOOTBALL 3D v2.4.1 – KARRIEREMODUS"
+	header_label.text = "OPENFOOTBALL 3D v2.5.1 – KARRIEREMODUS"
 	header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_label.add_theme_font_size_override("font_size", 16)
 	top_bar_1.add_child(header_label)
@@ -1095,6 +1199,8 @@ func _build_career_hub_panel() -> void:
 	club_selector.custom_minimum_size = Vector2(180, 32)
 	club_selector.item_selected.connect(_on_club_selected)
 	top_bar_1.add_child(club_selector)
+	club_lbl.hide() # You stay with your club; another one means a new career
+	club_selector.hide()
 
 	# Top Bar Row 2: Action Buttons (Play, Simulate, Save, Main Menu, Resume)
 	var top_bar := HBoxContainer.new()
@@ -1285,7 +1391,7 @@ func _build_career_hub_panel() -> void:
 	status_label.modulate = Color(0.85, 0.96, 0.75)
 	root_vbox.add_child(status_label)
 	career_controller_hint = Label.new()
-	career_controller_hint.text = "Controller: ↑/↓ Fokus · ←/→ Spieler oder Option wechseln · A Bestätigen · B Zurück · Start Spielfeld"
+	career_controller_hint.text = HINT
 	career_controller_hint.add_theme_font_size_override("font_size", 13)
 	career_controller_hint.hide()
 	root_vbox.add_child(career_controller_hint)
@@ -1344,11 +1450,12 @@ func _refresh_ui() -> void:
 
 	var club := career.get_user_club()
 	var opp := career.get_next_opponent_club()
-	header_label.text = "OPENFOOTBALL 3D v2.4.1 | %s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | Spieltag %d/%d (Saison %d)" % [
+	header_label.text = "%s (%s) | Budget: %.2f Mio EUR | Gehälter: %dk/Sp. | %s, Spieltag %d/%d (Saison %d)" % [
 		club.team_name,
 		club.formation_name,
 		float(club.budget) / 1000000.0,
 		int(club.get_total_wage_bill() / 1000),
+		CareerManager.LEAGUES[club.division_tier],
 		mini(career.current_matchday, career.total_matchdays),
 		career.total_matchdays,
 		career.season_year
@@ -1370,15 +1477,20 @@ func _refresh_ui() -> void:
 		league_table.show_career(career)
 	var lines := ""
 	var play := career_hub_panel.find_child("BtnPlayMatch", true, false) as Button
-	play.text = "Neue Saison starten" if career.is_season_over() else ("Pokalspiel selbst spielen" if career.is_next_match_cup() else "Spieltag selbst spielen (3D-Match)")
+	play.text = "Neue Saison starten" if career.is_season_over() else ("Pokalspiel selbst spielen" if career.is_next_match_cup() else "Königsklasse selbst spielen" if career.is_next_match_euro() else "Spieltag selbst spielen (3D-Match)")
 	(career_hub_panel.find_child("BtnSimMatch", true, false) as Button).disabled = career.is_season_over()
 	if career.is_season_over():
 		lines += "\nSAISON BEENDET\n" + "\n".join(career.season_report) + "\n"
 	else:
-		lines += "\nNächstes Spiel: %s\n%s vs. %s (Stärke: %d vs %d)\n" % [
-			"POKAL, " + career.cup_round_name() if career.is_next_match_cup() else "Spieltag %d" % career.current_matchday,
-			club.team_name, opp.team_name, club.get_team_rating(), opp.get_team_rating()]
+		var at_home := career.is_user_home_in_next_match()
+		var host := club if at_home else opp
+		var guest := opp if at_home else club
+		lines += "\nNächstes Spiel: %s\n%s gegen %s (Stärke: %d gegen %d)\n" % [
+			career.next_match_title(),
+			host.team_name, guest.team_name, host.get_team_rating(), guest.get_team_rating()]
 	lines += "Pokal: %s\n" % ("gewonnen!" if career.is_in_cup() and int(career.cup.winner) >= 0 else ("noch dabei (%s)" % career.cup_round_name() if career.is_in_cup() else "ausgeschieden"))
+	if club.division_tier == 1 and not career.euro.is_empty():
+		lines += "%s: %s\n" % [CareerManager.EURO, ("gewonnen!" if int(career.euro.winner) >= 0 else "noch dabei (%s)" % career.euro_round_name()) if career.is_in_euro() else "nicht dabei"]
 	if not career.honours.is_empty():
 		lines += "Titel: %s\n" % ", ".join(career.honours)
 	lines += "Offene Trainingseinheiten: %d | Kadergröße: %d Spieler" % [
@@ -1393,12 +1505,16 @@ func _refresh_ui() -> void:
 		var entry := "#%02d %s  %s · %d J. · %s · %s Mio" % [p.shirt_number, p.role, p.player_name, p.age, _rating_text(p), _millions(p.market_value)]
 		if i >= 11:
 			entry = "Bank  " + entry
+		if p.tired >= 3.0:
+			entry += " · Kraft %d%%" % roundi(100.0 - p.tired)
 		if p.matches_out > 0:
 			entry += " · %s, %d Sp." % [p.out_reason, p.matches_out]
 		squad_list.add_item(entry)
 		squad_list.set_item_tooltip(i, _details(p))
 		if p.matches_out > 0:
 			squad_list.set_item_custom_fg_color(i, Color(1.0, 0.55, 0.45))
+		elif p.tired >= 14.0:
+			squad_list.set_item_custom_fg_color(i, Color(1.0, 0.80, 0.40))
 		elif i >= 11:
 			squad_list.set_item_custom_fg_color(i, Color(0.62, 0.70, 0.80))
 	if selected_squad_index >= 0 and selected_squad_index < squad_list.item_count:
@@ -1434,6 +1550,8 @@ func _rating_text(p: PlayerData, with_trend: bool = true) -> String:
 # Linear focus order works across all dynamically generated career screens.
 func set_controller_hint(enabled: bool) -> void:
 	controller_hint_enabled = enabled
+	if controller_hint != null and typing == null:
+		controller_hint.text = _hint()
 	if controller_hint != null:
 		controller_hint.visible = enabled and current_tab != ScreenTab.CAREER_HUB
 	if career_controller_hint != null:
@@ -1445,6 +1563,8 @@ func _controller_collect(node: Node, result: Array[Control]) -> void:
 			if child is BaseButton and not child.disabled and child.focus_mode != Control.FOCUS_NONE:
 				result.append(child)
 			elif child is ItemList and child.focus_mode != Control.FOCUS_NONE:
+				result.append(child)
+			elif child is LineEdit and child.editable:
 				result.append(child)
 			_controller_collect(child, result)
 
@@ -1458,39 +1578,88 @@ func controller_focus_first() -> void:
 		return
 	var options := _controller_controls()
 	if not options.is_empty():
-		options[0].grab_focus()
+		_controller_focus(options[0])
 
-func _controller_change(control: Control, step: int) -> bool:
-	if control is OptionButton and control.item_count > 0:
-		for offset in range(1, control.item_count + 1):
-			var index := posmod(control.selected + offset * step, control.item_count)
-			if not control.is_item_disabled(index) and not control.is_item_separator(index):
-				control.select(index)
-				control.item_selected.emit(index)
-				break
-		return true
-	if control is ItemList and control.item_count > 0:
-		var selected: PackedInt32Array = control.get_selected_items()
-		var index := posmod((selected[0] if not selected.is_empty() else -1) + step, control.item_count)
-		control.select(index)
-		control.ensure_current_is_visible()
-		control.item_selected.emit(index)
-		return true
-	return false
+func _controller_focus(control: Control) -> void:
+	_stop_typing()
+	control.grab_focus()
+	_focus_rect = control.get_global_rect()
+	if control is ItemList and control.item_count > 0 and control.get_selected_items().is_empty():
+		_select_item(control, 0)
+
+func _select_item(list: ItemList, index: int) -> void:
+	list.select(index)
+	list.ensure_current_is_visible()
+	list.item_selected.emit(index)
+
+func _controller_change(control: OptionButton, step: int) -> void:
+	for offset in range(1, control.item_count + 1):
+		var index := posmod(control.selected + offset * step, control.item_count)
+		if not control.is_item_disabled(index) and not control.is_item_separator(index):
+			control.select(index)
+			control.item_selected.emit(index)
+			return
+
+# The closest control in this direction on the screen; null at the edge
+func _controller_neighbour(from: Rect2, options: Array[Control], direction: Vector2i) -> Control:
+	var best: Control = null
+	var best_cost := INF
+	var flat := direction.x != 0
+	for option in options:
+		var rect := option.get_global_rect()
+		var ahead := 0.0
+		var aside := 0.0
+		if flat:
+			ahead = rect.position.x - from.end.x if direction.x > 0 else from.position.x - rect.end.x
+			aside = maxf(0.0, maxf(rect.position.y - from.end.y, from.position.y - rect.end.y))
+		else:
+			ahead = rect.position.y - from.end.y if direction.y > 0 else from.position.y - rect.end.y
+			aside = maxf(0.0, maxf(rect.position.x - from.end.x, from.position.x - rect.end.x))
+		if ahead < -6.0 or (flat and aside > 60.0):
+			continue
+		var cost := maxf(ahead, 0.0) + aside * 2.0 + (absf(rect.get_center().y - from.get_center().y) if flat else absf(rect.position.x - from.position.x)) * 0.05
+		if cost < best_cost:
+			best_cost = cost
+			best = option
+	return best
 
 func controller_move(direction: Vector2i) -> void:
 	var options := _controller_controls()
 	if options.is_empty():
 		return
 	var focus := get_viewport().gui_get_focus_owner()
-	var index := options.find(focus)
-	if index < 0:
-		options[0].grab_focus()
+	if not options.has(focus):
+		_controller_focus(options[0])
 		return
-	if direction.x != 0 and _controller_change(focus, direction.x):
+	if typing == focus and typing != null:
+		_type(direction)
 		return
-	var step := direction.y if direction.y != 0 else direction.x
-	options[posmod(index + step, options.size())].grab_focus()
+	if focus is ItemList and direction.y != 0 and focus.item_count > 0:
+		var chosen: PackedInt32Array = focus.get_selected_items()
+		var index := (chosen[0] if not chosen.is_empty() else -1) + direction.y
+		if index >= 0 and index < focus.item_count:
+			_select_item(focus, index)
+			return
+	if focus is OptionButton and direction.x != 0:
+		_controller_change(focus, direction.x)
+		return
+	options.erase(focus)
+	var next := _controller_neighbour(focus.get_global_rect(), options, direction)
+	if next == null and direction.y != 0:
+		# Over the edge: around to the other end of the screen
+		var edge := focus.get_global_rect()
+		edge.position.y = -2000.0 if direction.y > 0 else 3000.0
+		next = _controller_neighbour(edge, options, direction)
+	if next != null:
+		_controller_focus(next)
+
+# LB and RB: one after the other through everything there is
+func controller_step(step: int) -> void:
+	var options := _controller_controls()
+	if options.is_empty():
+		return
+	var index := options.find(get_viewport().gui_get_focus_owner())
+	_controller_focus(options[posmod(index + step, options.size())] if index >= 0 else options[0])
 
 func controller_accept() -> void:
 	var options := _controller_controls()
@@ -1499,7 +1668,23 @@ func controller_accept() -> void:
 		controller_focus_first()
 		return
 	var previous_tab := current_tab
-	if _controller_change(focus, 1):
+	if focus is OptionButton:
+		_controller_change(focus, 1)
+		return
+	if focus is ItemList:
+		# The player is chosen: on to what can be done with him
+		var next: Control = {coach_pitch_list: coach_bench_list, coach_bench_list: coach_panel.find_child("BtnSubstitute", true, false),
+			preparation.starters: preparation.bench, preparation.bench: preparation.find_child("BtnSwap", true, false),
+			new_clubs: new_career_panel.find_child("BtnStartCareer", true, false), squad_list: career_hub_panel.find_child("BtnSwapLineup", true, false), market_list: career_hub_panel.find_child("BtnBuyTransfer", true, false)}.get(focus)
+		if next != null and options.has(next):
+			_controller_focus(next)
+		return
+	if focus is LineEdit:
+		if typing == focus:
+			_stop_typing()
+		else:
+			typing = focus
+			_show_typing()
 		return
 	if focus is BaseButton:
 		if focus.toggle_mode:
@@ -1507,3 +1692,81 @@ func controller_accept() -> void:
 		focus.pressed.emit()
 	if visible and current_tab != previous_tab:
 		controller_focus_first()
+
+# B: one step back. False when there is nothing left to go back to.
+func controller_back() -> bool:
+	if typing != null:
+		_stop_typing()
+		return true
+	match current_tab:
+		ScreenTab.MAIN_MENU, ScreenTab.COACH:
+			return false
+		ScreenTab.KEYS:
+			show_tab(ScreenTab.SETTINGS)
+		ScreenTab.STATS:
+			show_tab(stats_next)
+		ScreenTab.PREPARE:
+			show_tab({"career": ScreenTab.CAREER_HUB, "network": ScreenTab.NETWORK}.get(preparation.mode, ScreenTab.MAIN_MENU))
+		_:
+			show_tab(ScreenTab.MAIN_MENU)
+	controller_focus_first()
+	return true
+
+# Right stick: long texts
+func controller_scroll(amount: float) -> void:
+	for text in find_children("*", "RichTextLabel", true, false):
+		if text.is_visible_in_tree():
+			text.get_v_scroll_bar().value += amount
+
+# ---- writing a code or an address with the stick, letter by letter
+
+func _type(direction: Vector2i) -> void:
+	var letters := "abcdefghijklmnopqrstuvwxyz0123456789.-" if typing == network_relay else "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"
+	var text := typing.text
+	if direction.x < 0:
+		text = text.left(-1)
+	elif direction.x > 0 or text == "":
+		text += letters[0]
+	else:
+		var at := letters.find(text.right(1))
+		text = text.left(-1) + letters[posmod(at - direction.y, letters.length())]
+	typing.text = text
+	typing.text_changed.emit(text)
+	_show_typing()
+
+func _show_typing() -> void:
+	typing.caret_column = typing.text.length()
+	typing.select(maxi(typing.text.length() - 1, 0))
+	controller_hint.text = "SCHREIBEN:  ↑/↓ Buchstabe · → nächster · ← löschen · A fertig"
+
+func _stop_typing() -> void:
+	if typing != null:
+		typing.deselect()
+	typing = null
+	controller_hint.text = _hint()
+
+func _hint() -> String:
+	return HINT.replace("Start Spielfeld", "Start Anpfiff") if current_tab == ScreenTab.PREPARE and preparation.mode != "network" else HINT
+
+# A bright frame around the chosen control, and never without one
+func _process(_delta: float) -> void:
+	if not controller_hint_enabled or not visible:
+		focus_frame.hide()
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus == null or not is_ancestor_of(focus) or not focus.is_visible_in_tree() or (focus is BaseButton and focus.disabled):
+		var options := _controller_controls()
+		if options.is_empty():
+			focus_frame.hide()
+			return
+		var best := options[0]
+		if _focus_rect.has_area():
+			for option in options:
+				if option.get_global_rect().get_center().distance_to(_focus_rect.get_center()) < best.get_global_rect().get_center().distance_to(_focus_rect.get_center()):
+					best = option
+		_controller_focus(best)
+		focus = best
+	_focus_rect = focus.get_global_rect()
+	focus_frame.global_position = _focus_rect.position - Vector2(3, 3)
+	focus_frame.size = _focus_rect.size + Vector2(6, 6)
+	focus_frame.show()

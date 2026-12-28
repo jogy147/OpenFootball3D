@@ -1,0 +1,5 @@
+Koerper, Gesichter und Augen: abgeleitet aus dem Grundmodell und den Formzielen von MakeHuman
+(www.makehumancommunity.org), von dort als CC0 1.0 (gemeinfrei) freigegeben. Umgebaut mit
+tools/blender/make_people.py auf das Skelett dieses Spiels.
+Trikots, Hosen, Stutzen, Haare, Hautbilder, Muster und die erfundenen Sponsoren: fuer dieses Spiel
+gezeichnet (tools/make_kit_pictures.py). Schrift auf den Trikots: Poppins (SIL Open Font License).

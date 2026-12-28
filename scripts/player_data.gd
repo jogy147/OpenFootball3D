@@ -26,6 +26,7 @@ class_name PlayerData
 @export var appearances: int = 0       # League matches in the first eleven this season
 @export var trend: int = 0             # Change of strength in the last summer
 @export var goals: int = 0              # League goals this season
+@export var tired: float = 0.0          # Left over from the last matches, 0 to 35
 @export var talent: String = ""         # See talents.gd
 
 
@@ -118,7 +119,8 @@ func to_dict() -> Dictionary:
 		"goals": goals,
 		"potential": potential,
 		"appearances": appearances,
-		"trend": trend
+		"trend": trend,
+		"tired": tired
 	}
 
 
@@ -145,4 +147,5 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	p.potential = float(d.get("potential", 0.0))
 	p.appearances = int(d.get("appearances", 0))
 	p.trend = int(d.get("trend", 0))
+	p.tired = float(d.get("tired", 0.0))
 	return p

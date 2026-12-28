@@ -43,7 +43,7 @@ const FINAL := {"name": "Finalstadion", "size": "large", "roof": Color(0.98, 0.9
 
 
 static func of(team_id: String) -> Dictionary:
-	return CLUBS.get(team_id, CLUBS["berlin_blau"])
+	return ClubBook.look(team_id) if ClubBook.GROUNDS.has(team_id) else CLUBS.get(team_id, CLUBS["berlin_blau"])
 
 
 # Tints copies of the model's materials, the imported ones stay as they are.
@@ -79,20 +79,22 @@ static func build_surroundings(look: Dictionary) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(look.name)
 	var night: bool = look.sky.get_luminance() < 0.25
-	_box(root, Vector3(2400, 0.4, 2400), Vector3(0, -1.1, 0), look.ground)
+	_night = night
+	_horizon = Surface.horizon(Surface.sky_for(look, 0))
+	_field(root, Vector2(2400, 2400), Vector3(0, -0.9, 0), look.ground.lerp(Color(0.40, 0.42, 0.26), 0.55), "wiese")
 	# Forecourt and roads
-	var asphalt := Color(0.26, 0.27, 0.29)
-	_box(root, Vector3(190, 0.3, 170), Vector3(0, -0.95, 0), asphalt.lightened(0.12))
+	var asphalt := Color(0.22, 0.22, 0.23)
+	_field(root, Vector2(190, 170), Vector3(0, -0.8, 0), Color(0.31, 0.31, 0.32), "asphalt")
 	for x: float in [-105.0, 105.0]:
-		_box(root, Vector3(9, 0.3, 2400), Vector3(x, -0.85, 0), asphalt)
+		_field(root, Vector2(9, 2400), Vector3(x, -0.7, 0), asphalt, "asphalt")
 		_box(root, Vector3(0.4, 0.32, 2400), Vector3(x, -0.83, 0), Color(0.85, 0.85, 0.85))
 	for z: float in [-96.0, 96.0]:
-		_box(root, Vector3(2400, 0.3, 9), Vector3(0, -0.84, z), asphalt)
+		_field(root, Vector2(2400, 9), Vector3(0, -0.69, z), asphalt, "asphalt")
 		_box(root, Vector3(2400, 0.32, 0.4), Vector3(0, -0.82, z), Color(0.85, 0.85, 0.85))
 	var water := func(p: Vector2) -> bool: return false
 	match look.place:
 		"harbour":
-			_box(root, Vector3(2400, 0.3, 260), Vector3(0, -0.7, -290), Color(0.16, 0.30, 0.40))
+			_water(root, Vector2(2400, 260), Vector3(0, -0.55, -290))
 			water = func(p: Vector2) -> bool: return p.y < -145.0
 			for i in range(5):
 				var x := -170.0 + i * 85.0
@@ -100,15 +102,11 @@ static func build_surroundings(look: Dictionary) -> Node3D:
 			for i in range(3):
 				_ship(root, Vector3(-150.0 + i * 140.0, 0, -200.0 - 22.0 * (i % 2)), rng)
 		"forest":
-			_box(root, Vector3(2400, 0.3, 46), Vector3(0, -0.7, -150), Color(0.20, 0.40, 0.52))
+			_water(root, Vector2(2400, 46), Vector3(0, -0.55, -150))
 			_box(root, Vector3(12, 1.2, 60), Vector3(70, 1.0, -150), Color(0.70, 0.66, 0.60))
 			water = func(p: Vector2) -> bool: return absf(p.y + 150.0) < 27.0
 		"mountains":
-			for i in range(13):
-				var height := rng.randf_range(70.0, 150.0)
-				var at := Vector3(-420.0 + i * 70.0, -2.0, -400.0 - rng.randf() * 60.0)
-				_cone(root, 95.0, height, at, Color(0.36, 0.42, 0.50))
-				_cone(root, 95.0 * 0.36, height * 0.365, at + Vector3(0, height * 0.64, 0), Color(0.97, 0.98, 1.0))
+			_mountains(root, rng)
 		"tower_city":
 			_cylinder(root, 4.0, 130.0, Vector3(-150, 64, -190), Color(0.80, 0.81, 0.84))
 			_cylinder(root, 0.9, 55.0, Vector3(-150, 155, -190), Color(0.85, 0.30, 0.28))
@@ -150,7 +148,7 @@ static func build_surroundings(look: Dictionary) -> Node3D:
 			for k in range(5):
 				_box(root, Vector3(70 - k * 11, 20, 60 - k * 9), Vector3(-120, 9 + k * 19, -230), stone.lightened(0.04 * k))
 			_ball(root, 13.0, Vector3(-120, 98, -230), stone.lightened(0.15))
-			_box(root, Vector3(46, 0.4, 60), Vector3(-120, -0.6, -165), Color(0.22, 0.38, 0.48))
+			_water(root, Vector2(46, 60), Vector3(-120, -0.4, -165))
 		"windmill":
 			_river(root)
 			water = func(p: Vector2) -> bool: return absf(p.y + 150.0) < 27.0
@@ -163,8 +161,8 @@ static func build_surroundings(look: Dictionary) -> Node3D:
 					blade.rotation.z = -(k * PI * 0.5 + 0.4)
 			_ship(root, Vector3(60, 0, -150), rng)
 		"beach":
-			_box(root, Vector3(2400, 0.3, 400), Vector3(0, -0.7, -330), Color(0.16, 0.42, 0.56))
-			_box(root, Vector3(2400, 0.34, 34), Vector3(0, -0.72, -120), Color(0.92, 0.84, 0.62))
+			_water(root, Vector2(2400, 400), Vector3(0, -0.55, -330))
+			_field(root, Vector2(2400, 40), Vector3(0, -0.45, -120), Color(0.86, 0.78, 0.60), "sand")
 			water = func(p: Vector2) -> bool: return p.y < -100.0
 			for i in range(9):
 				var at := Vector3(-260.0 + i * 62.0, 0, -165.0 - rng.randf() * 130.0)
@@ -221,46 +219,53 @@ static func build_surroundings(look: Dictionary) -> Node3D:
 				shade = shade.darkened(0.45).lerp(Color(1.0, 0.82, 0.45), 0.25)
 			houses.append([Transform3D(Basis.from_scale(size), Vector3(p.x, size.y * 0.5 - 1.0, p.y)), shade])
 			if size.y < 15.0:
-				roofs.append([Transform3D(Basis.from_scale(Vector3(size.x * 1.08, 4.0, size.z * 1.08)), Vector3(p.x, size.y + 1.0, p.y)), Color(0.55, 0.24, 0.18).darkened(rng.randf() * 0.3)])
+				roofs.append([Transform3D(Basis.from_scale(Vector3(size.x * 1.08, 4.0, size.z * 1.08)), Vector3(p.x, size.y + 1.0, p.y)), [Color(0.62, 0.30, 0.21), Color(0.50, 0.24, 0.18), Color(0.36, 0.35, 0.37), Color(0.55, 0.33, 0.24)][i % 4].darkened(rng.randf() * 0.25 + (0.4 if night else 0.0))])
 		else:
 			var height := rng.randf_range(7, 13)
 			var leaf := Color(0.14, 0.36, 0.14).lerp(Color(0.30, 0.50, 0.18), rng.randf())
 			if night:
 				leaf = leaf.darkened(0.5)
-			trees.append([Transform3D(Basis.from_scale(Vector3(height * 0.55, height, height * 0.55)), Vector3(p.x, height * 0.5 + 0.8, p.y)), leaf])
-			trunks.append([Transform3D(Basis.from_scale(Vector3(0.9, 3.0, 0.9)), Vector3(p.x, 0.4, p.y)), Color(0.35, 0.25, 0.16)])
+			trees.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled_local(Vector3(height * 0.62, height, height * 0.62)), Vector3(p.x, -0.8, p.y)), leaf])
+			trunks.append([Transform3D(Basis.from_scale(Vector3(0.9, height * 0.55, 0.9)), Vector3(p.x, -0.8, p.y)), Color(0.30, 0.22, 0.15).darkened(0.5 if night else 0.0)])
 	# Parking: rows of cars in front of the ground
 	var cars: Array = []
 	for row in range(4):
 		for n in range(44):
 			if rng.randf() < 0.18:
 				continue
-			var paint_color := Color.from_hsv(rng.randf(), rng.randf_range(0.0, 0.8), rng.randf_range(0.25, 0.95))
-			cars.append([Transform3D(Basis.from_scale(Vector3(1.9, 1.4, 4.2)), Vector3(-86.0 + n * 4.0, -0.1, 62.0 + row * 7.2 if row < 3 else 62.0 + 21.6)), paint_color])
+			# Like on a real car park: mostly white, grey and black, now and then a colour
+			var paint_color: Color = [Color(0.92, 0.92, 0.93), Color(0.10, 0.10, 0.11), Color(0.55, 0.57, 0.60), Color(0.33, 0.34, 0.37), Color(0.74, 0.76, 0.78), Color(0.07, 0.10, 0.20),
+				Color(0.12, 0.24, 0.52), Color(0.60, 0.07, 0.08), Color(0.10, 0.27, 0.18), Color(0.80, 0.78, 0.70)][mini(rng.randi_range(0, 12), rng.randi_range(0, 9))]
+			var spot := Vector3(-86.0 + n * 4.0 + rng.randf_range(-0.2, 0.2), -0.75, 62.0 + row * 7.2 + rng.randf_range(-0.3, 0.3))
+			cars.append([Transform3D(Basis(Vector3.UP, rng.randf_range(-0.03, 0.03) + (PI if rng.randf() < 0.4 else 0.0)).scaled(Vector3.ONE * rng.randf_range(0.94, 1.08)), spot), paint_color])
 	var cube := BoxMesh.new()
-	_crowd_of(root, cube, houses)
-	_crowd_of(root, cube, trunks)
-	_crowd_of(root, cube, cars)
-	var gable := PrismMesh.new()
-	_crowd_of(root, gable, roofs)
-	var crown := CylinderMesh.new()
-	crown.top_radius = 0.0
-	crown.bottom_radius = 0.5
-	crown.height = 1.0
-	crown.radial_segments = 6
-	crown.rings = 1
-	_crowd_of(root, crown, trees)
+	var walls := ShaderMaterial.new()
+	walls.shader = preload("res://scripts/houses.gdshader")
+	walls.set_shader_parameter("putz", load(Surface.FOLDER + "putz.jpg"))
+	walls.set_shader_parameter("mittel", Surface.KINDS.putz[0])
+	walls.set_shader_parameter("nacht", 1.0 if night else 0.0)
+	walls.set_shader_parameter("himmel", _horizon)
+	_crowd_of(root, cube, houses, walls)
+	_crowd_of(root, _roof_mesh(), roofs, Surface.material("dachziegel"))
+	_crowd_of(root, _trunk_mesh(), trunks)
+	_crowd_of(root, _car_mesh(), cars, _car_paint())
+	var firs: Array = []
+	var broad: Array = []
+	for i in range(trees.size()):
+		(firs if wood and i % 5 != 0 or not wood and i % 7 == 0 else broad).append(trees[i])
+	_crowd_of(root, _fir_mesh(), firs)
+	_crowd_of(root, _tree_mesh(), broad)
 	return root
 
 
-static func _crowd_of(root: Node3D, mesh: PrimitiveMesh, items: Array) -> void:
+static func _crowd_of(root: Node3D, mesh: Mesh, items: Array, material: Material = null) -> void:
 	if items.is_empty():
 		return
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.95
-	mesh = mesh.duplicate()
-	mesh.material = material
+	if material == null:
+		material = StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+		material.roughness = 0.95
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
@@ -271,8 +276,265 @@ static func _crowd_of(root: Node3D, mesh: PrimitiveMesh, items: Array) -> void:
 		many.set_instance_color(i, items[i][1])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
+	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
+
+
+static var _night := false
+static var _horizon := Color(0.6, 0.7, 0.8)
+
+
+# A flat piece of land with a photographed surface
+static func _field(root: Node3D, size: Vector2, at: Vector3, color: Color, kind: String) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tile := Surface.size(kind)
+	for corner: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)]:
+		var p := Vector3(corner.x * size.x, 0.0, corner.y * size.y)
+		tool.set_color(color.darkened(0.45) if _night else color)
+		tool.set_normal(Vector3.UP)
+		tool.set_tangent(Plane(Vector3.RIGHT, 1.0))
+		tool.set_uv(Vector2(p.x, p.z) / tile)
+		tool.add_vertex(p)
+	var node := MeshInstance3D.new()
+	node.mesh = tool.commit()
+	node.position = at
+	node.material_override = Surface.material(kind)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(node)
+
+
+static func _water(root: Node3D, size: Vector2, at: Vector3) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = size
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://scripts/water.gdshader")
+	paint.set_shader_parameter("himmel", _horizon)
+	paint.set_shader_parameter("tief", Color(0.02, 0.05, 0.08) if _night else Color(0.14, 0.27, 0.31))
+	var node := MeshInstance3D.new()
+	node.mesh = plane
+	node.position = at
+	node.material_override = paint
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(node)
+
+
+# A range behind the ground: wooded feet, rock, snow on the peaks
+static func _mountains(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi() % 1000
+	noise.frequency = 0.0042
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	noise.fractal_octaves = 5
+	noise.fractal_gain = 0.52
+	var wide := 90
+	var deep := 34
+	var points := []
+	for j in deep + 1:
+		var line := []
+		for i in wide + 1:
+			var x := lerpf(-900.0, 900.0, float(i) / wide)
+			var z := lerpf(-250.0, -760.0, float(j) / deep)
+			var rise := smoothstep(0.0, 0.55, float(j) / deep) * (1.0 - 0.45 * smoothstep(0.7, 1.0, float(j) / deep))
+			var ends := 1.0 - 0.55 * pow(absf(x) / 900.0, 2.0)
+			var height := (noise.get_noise_2d(x, z) * 0.5 + 0.5) * 235.0 * rise * ends + noise.get_noise_2d(x * 4.0, z * 4.0) * 9.0 * rise
+			line.append(Vector3(x, height - 2.0, z))
+		points.append(line)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in deep:
+		for i in wide:
+			var a: Vector3 = points[j][i]
+			var b: Vector3 = points[j][i + 1]
+			var c: Vector3 = points[j + 1][i + 1]
+			var d: Vector3 = points[j + 1][i]
+			for face: Array in [[a, b, c], [a, c, d]]:
+				var normal: Vector3 = (face[2] - face[0]).cross(face[1] - face[0]).normalized()
+				if normal.y < 0.0:
+					normal = -normal
+				for p: Vector3 in face:
+					var steep := 1.0 - normal.y
+					var tone := Color(0.20, 0.32, 0.17).lerp(Color(0.42, 0.41, 0.41), smoothstep(45.0, 85.0, p.y + steep * 45.0))
+					tone = tone.lerp(Color(0.80, 0.83, 0.88), smoothstep(95.0, 125.0, p.y - steep * 55.0 + noise.get_noise_2d(p.x * 6.0, p.z * 6.0) * 14.0))
+					tool.set_color(tone.darkened(0.55) if _night else tone)
+					tool.set_normal(normal)
+					tool.set_uv(Vector2(p.x, p.z) / 60.0)
+					tool.set_tangent(Plane(Vector3.RIGHT, 1.0))
+					tool.add_vertex(p)
+	tool.index()
+	tool.generate_normals()
+	var node := MeshInstance3D.new()
+	node.mesh = tool.commit()
+	node.material_override = Surface.material("beton_boden")
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(node)
+
+
+# ---- small models, used hundreds of times
+
+static func _soft(tool: SurfaceTool, points: Array, normal_from: Vector3, color: Color) -> void:
+	for p: Vector3 in points:
+		tool.set_color(color)
+		tool.set_normal((p - normal_from).normalized())
+		tool.add_vertex(p)
+
+
+# Height 1, foot at 0: three uneven clumps of leaves
+static func _tree_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for clump: Array in [[Vector3(0.0, 0.66, 0.0), 0.40], [Vector3(0.24, 0.50, 0.12), 0.29], [Vector3(-0.22, 0.52, -0.14), 0.30], [Vector3(0.02, 0.48, -0.26), 0.24], [Vector3(-0.06, 0.45, 0.27), 0.25]]:
+		var middle: Vector3 = clump[0]
+		var radius: float = clump[1]
+		var rows := 5
+		var sides := 8
+		var grid := []
+		for r in rows + 1:
+			var line := []
+			var up := PI * r / rows
+			for k in sides:
+				var turn := TAU * (k + 0.5 * (r % 2)) / sides
+				var bump := radius * rng.randf_range(0.82, 1.14)
+				line.append(middle + Vector3(sin(up) * cos(turn) * bump, cos(up) * bump * 0.72, sin(up) * sin(turn) * bump))
+			line.append(line[0])
+			grid.append(line)
+		for r in rows:
+			for k in sides:
+				# Light above, dark below
+				var shade := lerpf(1.18, 0.55, float(r) / (rows - 1)) * rng.randf_range(0.88, 1.08)
+				var tone := Color(shade, shade, shade * 0.95)
+				_soft(tool, [grid[r][k], grid[r][k + 1], grid[r + 1][k + 1]], middle, tone)
+				_soft(tool, [grid[r][k], grid[r + 1][k + 1], grid[r + 1][k]], middle, tone)
+	return tool.commit()
+
+
+static func _fir_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for level in 6:
+		var foot := 0.10 + level * 0.145
+		var tip := foot + 0.27
+		var radius := 0.36 * (1.0 - level / 6.6)
+		var sides := 9
+		for k in sides:
+			var t0 := TAU * k / sides + level
+			var t1 := TAU * (k + 1) / sides + level
+			var tm := (t0 + t1) * 0.5
+			var far := radius * rng.randf_range(0.9, 1.15)
+			var droop := foot - 0.03
+			var a := Vector3(cos(t0) * radius * 0.72, foot + 0.035, sin(t0) * radius * 0.72)
+			var b := Vector3(cos(t1) * radius * 0.72, foot + 0.035, sin(t1) * radius * 0.72)
+			var m := Vector3(cos(tm) * far, droop, sin(tm) * far)
+			var top := Vector3(0.0, minf(tip, 1.0), 0.0)
+			var shade := lerpf(0.55, 1.05, level / 5.0) * rng.randf_range(0.85, 1.1)
+			var inner := Vector3(0.0, foot - 0.05, 0.0)
+			_soft(tool, [top, b, m], inner, Color(shade * 0.85, shade, shade * 0.95))
+			_soft(tool, [top, m, a], inner, Color(shade * 0.75, shade * 0.9, shade * 0.85))
+	return tool.commit()
+
+
+static func _trunk_mesh() -> CylinderMesh:
+	var trunk := CylinderMesh.new()
+	trunk.top_radius = 0.22
+	trunk.bottom_radius = 0.42
+	trunk.height = 1.0
+	trunk.radial_segments = 6
+	trunk.rings = 1
+	return trunk
+
+
+# Gable roof with an overhang, prepared for the roof tiles
+static func _roof_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ridge_a := Vector3(0.0, 0.5, -0.5)
+	var ridge_b := Vector3(0.0, 0.5, 0.5)
+	for side: float in [-1.0, 1.0]:
+		var low_a := Vector3(side * 0.54, -0.5, -0.5)
+		var low_b := Vector3(side * 0.54, -0.5, 0.5)
+		var normal := Vector3(side * 0.42, 0.9, 0.0).normalized()
+		var corners := [ridge_a, low_a, low_b, ridge_a, low_b, ridge_b]
+		var spots := [Vector2(0, 0), Vector2(0, 1.3), Vector2(2, 1.3), Vector2(0, 0), Vector2(2, 1.3), Vector2(2, 0)]
+		for i in 6:
+			tool.set_color(Color.WHITE)
+			tool.set_normal(normal)
+			tool.set_tangent(Plane(Vector3(0, 0, 1), 1.0))
+			tool.set_uv(spots[i])
+			tool.add_vertex(corners[i])
+	for end: float in [-0.46, 0.46]:
+		for p: Vector3 in [Vector3(0.0, 0.46, end), Vector3(-0.46, -0.5, end), Vector3(0.46, -0.5, end)]:
+			tool.set_color(Color(1.5, 1.9, 2.2))
+			tool.set_normal(Vector3(0, 0, signf(end)))
+			tool.set_tangent(Plane(Vector3.RIGHT, 1.0))
+			tool.set_uv(Vector2(0.5, 0.5) + Vector2(p.x, p.y) * 0.05)
+			tool.add_vertex(p)
+	return tool.commit()
+
+
+# A car of 4.3 metres: body, cabin with windows, wheels, lights. White parts take the paint.
+static func _car_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var white := Color.WHITE
+	var glass := Color(0.05, 0.06, 0.08)
+	var rubber := Color(0.03, 0.03, 0.03)
+	# Outline of the side, from the front to the back: [z, bottom, top]
+	var body := [[-2.15, 0.35, 0.62], [-2.05, 0.28, 0.78], [-0.95, 0.24, 0.92], [1.55, 0.24, 0.98], [2.05, 0.28, 0.95], [2.15, 0.38, 0.70]]
+	for i in body.size() - 1:
+		var f: Array = body[i]
+		var g: Array = body[i + 1]
+		var wf := 0.90 if i > 0 else 0.80
+		var wg := 0.90 if i < body.size() - 2 else 0.82
+		_flat(tool, [Vector3(-wf, f[2], f[0]), Vector3(wf, f[2], f[0]), Vector3(wg, g[2], g[0]), Vector3(-wg, g[2], g[0])], white)
+		for side: float in [-1.0, 1.0]:
+			_flat(tool, [Vector3(side * wf, f[1], f[0]), Vector3(side * wg, g[1], g[0]), Vector3(side * wg, g[2], g[0]), Vector3(side * wf, f[2], f[0])], Color(0.92, 0.92, 0.92))
+	_flat(tool, [Vector3(-0.8, 0.35, -2.15), Vector3(0.8, 0.35, -2.15), Vector3(0.8, 0.62, -2.15), Vector3(-0.8, 0.62, -2.15)], Color(0.35, 0.35, 0.35))
+	_flat(tool, [Vector3(-0.8, 0.38, 2.15), Vector3(0.8, 0.38, 2.15), Vector3(0.8, 0.70, 2.15), Vector3(-0.8, 0.70, 2.15)], Color(0.6, 0.6, 0.6))
+	# Cabin
+	var low := [Vector3(-0.84, 0.92, -0.95), Vector3(0.84, 0.92, -0.95), Vector3(0.84, 0.97, 1.75), Vector3(-0.84, 0.97, 1.75)]
+	var high := [Vector3(-0.66, 1.44, -0.15), Vector3(0.66, 1.44, -0.15), Vector3(0.64, 1.42, 1.15), Vector3(-0.64, 1.42, 1.15)]
+	_flat(tool, high, white)
+	for k in 4:
+		_flat(tool, [low[k], low[(k + 1) % 4], high[(k + 1) % 4], high[k]], glass)
+	# Pillars between the side windows
+	for side: float in [-1.0, 1.0]:
+		_flat(tool, [Vector3(side * 0.85, 0.93, 0.42), Vector3(side * 0.85, 0.93, 0.54), Vector3(side * 0.665, 1.44, 0.54), Vector3(side * 0.665, 1.44, 0.42)], white)
+		for z: float in [-1.35, 1.35]:
+			var ring := []
+			for n in 10:
+				ring.append(Vector3(side * 0.91, 0.33 + sin(TAU * n / 10.0) * 0.33, z + cos(TAU * n / 10.0) * 0.33))
+			for n in 10:
+				_flat(tool, [ring[n], ring[(n + 1) % 10], Vector3(side * 0.91, 0.33, z), Vector3(side * 0.91, 0.33, z)], rubber)
+				_flat(tool, [ring[n].lerp(Vector3(side * 0.93, 0.33, z), 0.42), ring[(n + 1) % 10].lerp(Vector3(side * 0.93, 0.33, z), 0.42), Vector3(side * 0.93, 0.33, z), Vector3(side * 0.93, 0.33, z)], Color(0.45, 0.45, 0.47))
+		_flat(tool, [Vector3(side * 0.78, 0.60, -2.16), Vector3(side * 0.48, 0.60, -2.17), Vector3(side * 0.48, 0.74, -2.10), Vector3(side * 0.80, 0.74, -2.08)], Color(1.6, 1.6, 1.5))
+		_flat(tool, [Vector3(side * 0.80, 0.66, 2.16), Vector3(side * 0.52, 0.66, 2.17), Vector3(side * 0.52, 0.82, 2.13), Vector3(side * 0.82, 0.82, 2.11)], Color(0.9, 0.05, 0.05))
+	return tool.commit()
+
+
+static func _flat(tool: SurfaceTool, c: Array, color: Color) -> void:
+	var normal: Vector3 = (c[2] - c[0]).cross(c[1] - c[0]).normalized()
+	var middle: Vector3 = (c[0] + c[1] + c[2] + c[3]) * 0.25
+	if normal.dot(middle - Vector3(0.0, 0.7, 0.0)) < 0.0:
+		normal = -normal
+	for i in [0, 1, 2, 0, 2, 3]:
+		tool.set_color(color)
+		tool.set_normal(normal)
+		tool.add_vertex(c[i])
+
+
+static func _car_paint() -> StandardMaterial3D:
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint.roughness = 0.28
+	paint.metallic_specular = 0.6
+	return paint
 
 
 static func _material(color: Color) -> StandardMaterial3D:
@@ -308,7 +570,7 @@ static func _cylinder(root: Node3D, radius: float, height: float, at: Vector3, c
 
 
 static func _river(root: Node3D) -> void:
-	_box(root, Vector3(2400, 0.3, 46), Vector3(0, -0.7, -150), Color(0.20, 0.40, 0.52))
+	_water(root, Vector2(2400, 46), Vector3(0, -0.55, -150))
 	_box(root, Vector3(12, 1.2, 60), Vector3(70, 1.0, -150), Color(0.70, 0.66, 0.60))
 
 

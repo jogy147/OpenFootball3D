@@ -148,7 +148,11 @@ func test_goal_kick() -> void:
 	check(game.match_state == S.PLAYING and await landing() > 25.0, "Long goal kick")
 	game._setup_set_piece(S.GOAL_KICK, "Away", Vector3(24.8, 0.35, 0.0))
 	game.events.prepare_goal_kick("Away")
-	await wait(60)
+	var waited := 0
+	while game.match_state != S.PLAYING and waited < 480: # Everybody has to leave the box first
+		waited += 1
+		await physics_frame
+	print("  goal kick of the computer after %.1f s" % (waited / 60.0))
 	check(game.match_state == S.PLAYING, "The computer takes its goal kick itself")
 
 
@@ -156,12 +160,13 @@ func test_stadiums() -> void:
 	var shapes := {}
 	var tunnel_free := true
 	for i in game.career.clubs.size():
-		game._on_start_friendly_match(i, (i + 3) % 16)
+		game._on_start_friendly_match(i, (i + 3) % 46)
 		game.career_menu.visible = false
 		await wait(2)
-		check(game.pitch.art_size == "city:" + game.career.clubs[i].team_id and game.pitch.crowd.fan_count > 1200, "%s: %d fans" % [game.pitch.art_size, game.pitch.crowd.fan_count])
+		check(game.pitch.art_size == "city:" + game.career.clubs[i].team_id and game.pitch.crowd.fan_count > (1200 if i < 16 or i > 31 else 500), "%s: %d fans" % [game.pitch.art_size, game.pitch.crowd.fan_count])
 		var building := game.pitch.art_stadium.get_node("Building") as MeshInstance3D
-		shapes["%d %s" % [building.mesh.get_faces().size(), building.mesh.get_aabb().size.snapped(Vector3.ONE)]] = true
+		if i < 16:
+			shapes["%d %s" % [building.mesh.get_faces().size(), building.mesh.get_aabb().size.snapped(Vector3.ONE)]] = true
 		# Nothing may stand on the pitch or in the players' way out of the tunnel.
 		for name in ["Building", "SouthTop"]:
 			var part := game.pitch.art_stadium.get_node(name) as MeshInstance3D

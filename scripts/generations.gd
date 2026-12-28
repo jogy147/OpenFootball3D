@@ -10,6 +10,7 @@ const ATTRIBUTES := ["speed", "stamina", "shot_power", "pass_accuracy", "ball_co
 const PROFILE := {"GK": [-4.0, 1.0, -8.0, 0.0, -5.0], "DEF": [0.0, 0.0, -1.0, 0.0, 4.0], "MID": [0.0, 4.0, -1.0, 5.0, 4.0], "ST": [5.0, 0.0, 6.0, 0.0, 4.0]}
 
 var career: CareerManager
+var _club: TeamData = null    # Whose newcomers get their names now
 var _used := {}               # Surnames on duty
 
 
@@ -97,13 +98,16 @@ func create(role: String, age: int, strength: float, potential: float, number: i
 func new_name(role: String) -> String:
 	if _used.is_empty():
 		_collect_names()
+	if _club != null and ClubBook.is_abroad(_club.team_id):
+		var free := ClubBook.foreign_names(_club.team_id, role == "GK").filter(func(name: String) -> bool: return not _in_squad(name))
+		return "%s. %s" % [PlayerNames.FIRST.pick_random().left(1), free.pick_random()]
 	var keeper := role == "GK"
 	var fresh: Array[String] = []
 	var rested: Array[String] = []
 	var tired: Array[String] = []
 	for entry in NameCalls.NAMES.split(" "):
 		var surname := entry.trim_suffix("*")
-		if entry.ends_with("*") != keeper or _used.has(surname):
+		if entry.ends_with("*") != keeper or _used.has(surname) or _in_squad(surname):
 			continue
 		if not career.resting_names.has(surname):
 			fresh.append(surname)
@@ -113,7 +117,8 @@ func new_name(role: String) -> String:
 			tired.append(surname)
 	var pool := fresh if not fresh.is_empty() else (rested if not rested.is_empty() else tired)
 	if pool.is_empty():
-		return PlayerNames.full(randi_range(0, 239))
+		# 32 clubs have more players than there are recorded names: a namesake at another club
+		pool = ClubBook._recorded(keeper).filter(func(name: String) -> bool: return not _in_squad(name))
 	var chosen: String = pool.pick_random()
 	if pool == tired: # Then at least the one that has rested longest
 		for surname in tired:
@@ -126,6 +131,10 @@ func new_name(role: String) -> String:
 		first = PlayerNames.FIRST.pick_random().left(1)
 	career.resting_names.erase(chosen)
 	return "%s. %s" % [first, chosen]
+
+
+func _in_squad(surname: String) -> bool:
+	return _club != null and _club.squad.any(func(p: PlayerData) -> bool: return NameCalls.surname(p) == surname)
 
 
 func _collect_names() -> void:
@@ -153,6 +162,7 @@ func summer() -> Dictionary:
 		var mine := i == career.user_club_index
 		var club := career.clubs[i]
 		var strength := _level(club, i)
+		_club = club
 		var newcomers: Array[PlayerData] = []
 		for k in range(club.squad.size()):
 			var p := club.squad[k]
@@ -181,6 +191,7 @@ func summer() -> Dictionary:
 			_let_somebody_go(club, strength)
 			_best_line_up(club)
 		Talents.hand_out(club.squad, posmod(hash(club.team_id), 5))
+	_club = null
 	_refresh_market()
 	news.changes.sort_custom(func(a: Array, b: Array) -> bool: return int(a[4]) - int(a[3]) > int(b[4]) - int(b[3]))
 	return news
@@ -192,7 +203,8 @@ static func _describe(p: PlayerData) -> String:
 
 # What talents of this club look like: tradition, and a little the league it plays in.
 func _level(club: TeamData, index: int) -> float:
-	return float(CareerManager.CLUBS[index][5]) + (1.0 if club.division_tier < int(CareerManager.CLUBS[index][6]) else (-1.0 if club.division_tier > int(CareerManager.CLUBS[index][6]) else 0.0))
+	var known: Array = career.tradition(index)
+	return float(known[0]) + 2.0 * (int(known[1]) - club.division_tier)
 
 
 func _talent(role: String, level: float, number: int) -> PlayerData:
@@ -276,9 +288,10 @@ func _refresh_market() -> void:
 	while market.size() > MARKET_SIZE + 4:
 		_leaves_football(market[0])
 		market.remove_at(0)
+	var middle := clampf(career.get_user_club().get_team_rating(), 52.0, 78.0)
 	while market.size() < MARKET_SIZE:
 		var age := randi_range(18, 31)
-		var strength := randf_range(70.0, 86.0) - (6.0 if age < 21 else 0.0)
+		var strength := randf_range(middle - 7.0, middle + 9.0) - (6.0 if age < 21 else 0.0)
 		market.append(create(["GK", "DEF", "DEF", "MID", "MID", "ST", "ST"].pick_random(), age, strength,
 			strength + maxf(0.0, 25.0 - age) * randf_range(0.4, 1.8), randi_range(19, 40)))
 	Talents.hand_out(market)

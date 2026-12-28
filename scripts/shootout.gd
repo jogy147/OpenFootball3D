@@ -12,6 +12,7 @@ var _time := 0.0
 var _pause := 0.0
 var _flying := false
 var _order := {"Home": [], "Away": []}
+var human := true      # Somebody plays the home team
 
 
 func setup(p_game: GameManager) -> void:
@@ -20,6 +21,7 @@ func setup(p_game: GameManager) -> void:
 
 func begin() -> void:
 	active = true
+	human = game.active_player != null and game.active_player.is_human_controlled
 	taken = {"Home": [], "Away": []}
 	_side = "Home" if randf() < 0.5 else "Away"
 	for side in ["Home", "Away"]:
@@ -39,7 +41,13 @@ func goals(side: String) -> int:
 
 
 func score_text() -> String:
-	return "%d:%d" % [goals("Home"), goals("Away")]
+	var sides := game.shown_sides()
+	return "%d:%d" % [goals(sides[0]), goals(sides[1])]
+
+
+# "WES 3:4 BER"
+func _line() -> String:
+	return game.pairing(" %s " % score_text())
 
 
 # Row of hits and misses for the banner
@@ -92,9 +100,11 @@ func _next() -> void:
 	if _side == "Home":
 		game.set_active_human_player(taker)
 	game.events._setup_penalty(_side, taker)
-	var title := "ELFMETERSCHIESSEN  %s %s %s   ·   %s" % [game.home_team_data.short_name, score_text(), game.away_team_data.short_name, taker.player_data.player_name]
+	var title := "ELFMETERSCHIESSEN  %s   ·   %s" % [_line(), taker.player_data.player_name]
 	game.show_banner(title, "schießt", Color.TRANSPARENT)
-	if game.events.awaiting_kick:
+	if game.events.penalty_keeper != null:
+		game.events._keeper_banner(title)
+	elif game.events.awaiting_kick:
 		game.goal_banner.text = game.events.penalty_help(title)
 
 
@@ -122,7 +132,7 @@ func tick(delta: float) -> void:
 	var ball := game.ball
 	var holder := ball.controlled_by as Player
 	var at := ball.global_position
-	if (holder != null and holder.role == "GK" and holder.team_side != _side) or absf(at.x) > 32.6 or absf(at.z) > 20.0 or _time > 2.8 or (at.x > 30.3 and absf(at.z) > 3.9):
+	if (holder != null and holder.role == "GK" and holder.team_side != _side) or game.missed_goal() or absf(at.x) > 32.6 or absf(at.z) > 20.0 or _time > 2.8:
 		_done(false)
 
 
@@ -139,6 +149,6 @@ func _done(hit: bool) -> void:
 	else:
 		game.audio.play_gasp()
 	game.commentary.say("elfmeter_tor" if hit else "elfmeter_gehalten")
-	game.show_banner(("DRIN!" if hit else "VERSCHOSSEN!") + "   %s %s %s" % [game.home_team_data.short_name, score_text(), game.away_team_data.short_name],
-		"%s    |    %s" % [marks("Home"), marks("Away")], Color.TRANSPARENT)
+	game.show_banner(("DRIN!" if hit else "VERSCHOSSEN!") + "   " + _line(),
+		"%s    |    %s" % game.shown_sides().map(marks), Color.TRANSPARENT)
 	game._update_hud()

@@ -40,10 +40,10 @@ func _run() -> void:
 	var first := prepare.club_select.selected
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	if not require_ok(prepare.club_select.selected != first, "Team selection with D-pad"): return
-	for i in range(12):
+	for i in range(16):
 		if root.gui_get_focus_owner().name == "BtnKickOff":
 			break
-		tap(JOY_BUTTON_DPAD_DOWN)
+		tap(JOY_BUTTON_RIGHT_SHOULDER)
 	if not require_ok(root.gui_get_focus_owner().name == "BtnKickOff", "Focus kick-off"): return
 	main.pre_match_enabled = false # The walk-out (1.7) has its own test
 	tap(JOY_BUTTON_A)
@@ -95,6 +95,7 @@ func _run() -> void:
 	main.active_player.jump_cooldown = 0.0
 	tap(JOY_BUTTON_Y)
 	if not require_ok(main.active_player.is_jumping, "Y jumps"): return
+	main.ball.reset_ball(Vector3(0, 0.35, 0)) # Since 2.4.3 nobody switches away from his own ball
 	var previous := main.active_player
 	tap(JOY_BUTTON_LEFT_SHOULDER)
 	if not require_ok(main.active_player != previous, "LB closest player"): return
@@ -113,9 +114,9 @@ func _run() -> void:
 	main.career_menu.controller_focus_first()
 	var replay_toggle := main.career_menu.settings_panel.find_child("GoalReplayToggle", true, false) as CheckButton
 	# Navigate by gamepad focus, not mouse click.
-	for i in range(16):
+	for i in range(40):
 		if root.gui_get_focus_owner() != replay_toggle:
-			tap(JOY_BUTTON_DPAD_DOWN)
+			tap(JOY_BUTTON_RIGHT_SHOULDER)
 	if not require_ok(root.gui_get_focus_owner() == replay_toggle, "Settings focus reached"): return
 	tap(JOY_BUTTON_A)
 	if not require_ok(not main.goal_presentation_enabled, "A toggles replay setting"): return
@@ -135,11 +136,15 @@ func _run() -> void:
 	for i in range(50):
 		await physics_frame
 	main._on_goal_scored("Home", "test")
-	if not require_ok(main.goal_banner.text.contains("Start"), "Controller replay hint"): return
+	tap(JOY_BUTTON_A)
+	if not require_ok(main.match_state == GameManager.MatchState.GOAL_CELEBRATION, "The replay comes first, whatever is pressed"): return
 	for i in range(200):
 		await physics_frame
 		if main.match_state == GameManager.MatchState.GOAL_REPLAY: break
 	if not require_ok(main.match_state == GameManager.MatchState.GOAL_REPLAY, "Replay entered"): return
+	if not require_ok(main.goal_banner.text.contains("Start"), "Controller replay hint"): return
+	for i in range(25):
+		await physics_frame
 	tap(JOY_BUTTON_A)
 	if not require_ok(main.match_state == GameManager.MatchState.KICK_OFF and main.score_home == 1, "A skips replay exactly once"): return
 	main.match_state = GameManager.MatchState.PLAYING

@@ -104,7 +104,10 @@ static func entry(key: String) -> Array:
 	if key.begins_with("@"): # @tor:Name or @ball:Name
 		var call := NameCalls.text(key.get_slice(":", 1), key.get_slice(":", 0).substr(1))
 		return [] if call == "" else [4 if key.begins_with("@tor") else 2, call]
-	return LINES[key] if LINES.has(key) else IntroTexts.LINES.get(key, [])
+	if LINES.has(key) or IntroTexts.LINES.has(key):
+		return LINES[key] if LINES.has(key) else IntroTexts.LINES[key]
+	var line := ClubBook.line(key)
+	return [] if line == "" else [5 if key.begins_with("name_") else 3, line]
 
 
 # Speaks these lines in a row and returns how many seconds that takes.

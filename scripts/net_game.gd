@@ -18,7 +18,9 @@ const PER_PLAYER := 8
 const RENDER_DELAY := 0.1
 const CLIPS := ["idle", "walk", "jog", "sprint", "turn_left", "turn_right", "pass_short", "shoot_power",
 	"cross_corner", "throw_in", "tackle_slide", "header_jump", "gk_save_dive_left", "gk_save_dive_right",
-	"gk_catch_high", "celebrate_knee_slide", "celebrate_fist_pump", "disappointment"]
+	"gk_catch_high", "celebrate_knee_slide", "celebrate_fist_pump", "disappointment",
+	"run_back", "strafe_left", "strafe_right", "celebrate_backflip", "celebrate_victory", "celebrate_pump", "celebrate_cheer",
+	"celebrate_dance", "celebrate_charleston", "clap", "tired", "protest", "angry"]
 
 var game: GameManager
 var _hosting := false
@@ -352,7 +354,7 @@ func _hello(version: String) -> void:
 # Both sides tell each other which team they have picked, line-up included.
 func send_team() -> void:
 	if is_online() and (guest_id != 0 or is_guest()):
-		_team.rpc_id(guest_id if is_host() else 1, game.career_menu.my_network_team().to_dict())
+		_team.rpc_id(guest_id if is_host() else 1, game.career_menu.my_network_team().to_dict().merged({"style": game.events.wanted_style}))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -369,6 +371,7 @@ func _team(d: Dictionary) -> void:
 	team.short_name = team.short_name.left(4)
 	for p in team.squad:
 		p.player_name = p.player_name.left(24)
+	team.set_meta("style", clampi(int(d.get("style", 0)), -2, 2))
 	other_team = team
 	connection_changed.emit()
 
@@ -648,7 +651,7 @@ func _pause(paused: bool) -> void:
 			game.hide_banner()
 
 
-# kind: "sub" (roster slot, bench index), "formation" (0..2), "tactic" (-1..1)
+# kind: "sub" (roster slot, bench index), "formation" (0..2), "tactic" (-2..2)
 func send_coach(kind: String, a: int, b: int) -> void:
 	_coach.rpc_id(1, kind, a, b)
 
@@ -665,7 +668,7 @@ func _coach(kind: String, a: int, b: int) -> void:
 		"formation":
 			game.events.set_formation("Away", ["4-3-3", "4-4-2", "3-5-2"][clampi(a, 0, 2)])
 		"tactic":
-			game.events.tactic.Away = clampi(a, -1, 1)
+			game.events.tactic.Away = clampi(a, -2, 2)
 
 
 @rpc("authority", "call_remote", "reliable")

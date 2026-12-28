@@ -1,3 +1,49 @@
+openfootball3d (2.5.1-1) unstable; urgency=medium
+
+  * Nobody but the team kicking off in the centre circle, everybody in his own half
+  * The computer gets better from the regional league up to the first league
+
+ -- OpenFootball3D Project <noreply@github.com>  Mon, 28 Dec 2026 20:45:00 +0100
+
+openfootball3d (2.5.0-1) unstable; urgency=medium
+
+  * Choose any club for a career and start in the regional league
+  * Four leagues, cup with 32 clubs, Koenigsklasse with 14 clubs from abroad
+  * Midweek matches make tired
+  * 30 new clubs with grounds of their own
+  * Goal kicks only when everybody has left the penalty area
+  * Form of the season counts in the league and in the cup
+  * Commentary, names and chants for the new clubs
+  * Five styles of play, team-mates move up and get free
+  * The host is named first everywhere
+  * The goal replay can only be skipped once it is running
+  * New players: real bodies and faces, shirts with pattern, name and number
+  * Natural running, backwards and sideways steps, everybody celebrates in his own way
+  * Photographed surfaces and skies, mountains, houses with windows
+  * The picture quality adapts itself to the computer
+
+ -- OpenFootball3D Project <noreply@github.com>  Mon, 28 Dec 2026 18:30:00 +0100
+
+openfootball3d (2.4.3-1) unstable; urgency=medium
+
+  * Tackles go for the ball for a moment and win it reliably
+  * The man on the ball is always the one you play
+  * Own keeper at penalties: dance on the line, wait for the whistle, dive
+  * Offside: still picture of the moment of the pass
+  * Every menu works with the controller, new exercises
+  * Menus and displays grow with the window
+
+ -- OpenFootball3D Project <noreply@github.com>  Mon, 28 Dec 2026 17:30:00 +0100
+
+openfootball3d (2.4.2-1) unstable; urgency=medium
+
+  * Power bar for shots, faster than for passes
+  * No talk of a near miss after a penalty that went in
+  * Hard shots into the goal always count in training
+  * Missed penalties are seen flying on
+
+ -- OpenFootball3D Project <noreply@github.com>  Sun, 27 Dec 2026 22:35:00 +0100
+
 openfootball3d (2.4.1-1) unstable; urgency=medium
 
   * Penalties from behind the taker: choose the spot, meet the right power

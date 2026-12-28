@@ -185,6 +185,7 @@ func test_free_kick_and_penalty() -> void:
 	check(near >= 3 and too_close == 0, "Wall stands at the right distance")
 	check(game.events.awaiting_kick and game.active_player == game.set_piece_taker, "The human takes his own free kick")
 	press(KEY_R)
+	game._release_action("shoot")
 	check(game.match_state == S.PLAYING and game.ball.linear_velocity.length() > 0.0 or game.match_state == S.PLAYING, "Shot key takes the free kick")
 	await ticks(3)
 	check(game.ball.linear_velocity.x > 8.0, "Free kick flies towards goal")
@@ -209,7 +210,7 @@ func test_free_kick_and_penalty() -> void:
 		if game.events.awaiting_kick:
 			game.events.penalty_aim = Vector2(2.8 if i % 4 == 0 else -2.8, 0.7)
 			game._human_action("shoot", 0.66)
-		await wait_for(S.PLAYING, 200)
+		await wait_for(S.PLAYING, 500) # The human keeper dances first
 		await ticks(50)
 		goals += game.score_home + game.score_away
 	print("       %d of 30 penalties scored" % goals)

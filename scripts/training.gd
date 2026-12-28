@@ -8,6 +8,8 @@ const MODES := {
 	"pass": ["Pässe dosieren", "Triff den Kreis: Taste halten bestimmt die Weite."],
 	"freistoss": ["Freistöße", "Über die Mauer oder um sie herum."],
 	"elfmeter": ["Elfmeter", "Ecke wählen und verwandeln."],
+	"halten": ["Elfmeter halten", "Du bist der Torwart: tanzen, Pfiff abwarten, springen."],
+	"zweikampf": ["Ball abnehmen", "Ein Gegner läuft auf dich zu. Hol dir den Ball!"],
 	"ecke": ["Ecken", "Zielen, flanken, einköpfen."],
 }
 
@@ -22,6 +24,7 @@ var _flight := 0.0       # Time since the ball left the foot
 var _pause := 0.0        # Counts down to the next repetition
 var _ring: MeshInstance3D
 var tutorial := Tutorial.new()
+var _rival: Player       # The opponent who runs at you or takes the penalty
 var _rng := RandomNumberGenerator.new()
 
 
@@ -54,6 +57,11 @@ func begin(p_mode: String) -> void:
 		_keep(tutorial.cast())
 	elif mode != "ecke":
 		var stay := [game.active_player, game.keeper_of("Away")]
+		if mode in ["halten", "zweikampf"]:
+			_rival = game.away_players[9]
+			stay.append(_rival)
+		if mode == "halten":
+			stay.append(game.keeper_of("Home"))
 		if mode == "freistoss":
 			stay.append_array(game.away_players.filter(func(p: Player) -> bool: return p.role == "DEF").slice(0, 3))
 		_keep(stay)
@@ -118,6 +126,19 @@ func next() -> void:
 		"elfmeter":
 			game.events._setup_penalty("Home")
 			game.set_piece_timer = 120.0
+		"halten":
+			game.events._setup_penalty("Away", _rival)
+			game.events._keeper_banner("Elfmeter halten%s" % ("" if attempts == 0 else "   %d von %d" % [hits, attempts]))
+			return
+		"zweikampf":
+			var from := Vector3(12.0, 0.02, _rng.randf_range(-6.0, 6.0))
+			_stand(Vector3(1.0, 0.02, from.z * 0.5), Vector3.RIGHT)
+			_rival.global_position = from
+			_rival.facing_direction = Vector3.LEFT
+			_rival.rotation.y = PI * 0.5
+			game.ball.reset_ball(from + Vector3(-0.8, 0.21, 0.0))
+			game.ball.take_control(_rival)
+			game._transition_to_state(GameManager.MatchState.PLAYING, "Training")
 		"ecke":
 			game._setup_set_piece(GameManager.MatchState.CORNER, "Home", Vector3(29.65, 0.35, 19.65 * (1.0 if _rng.randf() < 0.5 else -1.0)))
 			game.events.prepare_corner("Home")
@@ -155,8 +176,9 @@ func show_help() -> void:
 	var help: String = {
 		"pass": "{pass} halten = weiter · Richtung mit {move}",
 		"elfmeter": "Zielen: {move} · {shoot} halten, im grünen Bereich loslassen",
+		"zweikampf": "{move} hinlaufen · {tackle} geht zum Ball, am besten von vorn oder von der Seite",
 		"ecke": "{move} zielen · {shoot} Flanke · {pass} flach",
-	}.get(mode, "{shoot} Schuss · {curl} angeschnitten · {chip} Lupfer")
+	}.get(mode, "{shoot} Schuss (halten = fester) · {curl} angeschnitten · {chip} Lupfer")
 	var text := game.keys.fill(help, game.controller_prompt)
 	var count := "" if mode == "frei" or attempts == 0 else "   %d von %d" % [hits, attempts]
 	game.show_banner("TRAINING: %s%s" % [MODES[mode][0], count], text, Color.TRANSPARENT)
@@ -180,6 +202,10 @@ func on_goal(team: String) -> void:
 			tutorial.passed("TOR!")
 		else:
 			tutorial.again("Lieber auf das andere Tor")
+		return
+	if mode == "halten":
+		game.audio.play_gasp()
+		result(false, "DRIN!")
 		return
 	if team == "Home":
 		var level := game.rate_goal(true)
@@ -209,13 +235,33 @@ func tick(delta: float) -> void:
 	if mode == "einfuehrung":
 		tutorial.tick(_time, _played, _flight)
 		return
-	var out := absf(at.x) > 30.3 or absf(at.z) > 20.3
+	# A hard shot is behind the line before the goal is reported: inside the goal is not out.
+	var out := game.missed_goal() or absf(at.x) > 32.6 or absf(at.z) > 20.3
 	if mode == "pass":
 		if _played and free and Vector2(at.x - _ring.global_position.x, at.z - _ring.global_position.z).length() < 2.0 and ball.linear_velocity.length() < 7.5:
 			result(true, "GENAU GETROFFEN!")
 		elif _played and (out or (_flight > 0.4 and ball.linear_velocity.length() < 0.7)):
 			var gap := Vector2(at.x + 10.0, at.z).length() - Vector2(_ring.global_position.x + 10.0, _ring.global_position.z).length()
 			result(false, "Zu weit" if gap > 1.0 else ("Zu kurz" if gap < -1.0 else "Knapp daneben"))
+		return
+	if mode == "halten":
+		if ball.last_touch_team == "Home":
+			game.audio.play_cheer(1, true)
+			result(true, "GEHALTEN!")
+		elif out:
+			result(true, "DANEBEN!  Gut verwirrt")
+		elif _time > 3.0:
+			result(true, "Zu schwach!")
+		return
+	if mode == "zweikampf":
+		# He comes at you in curves
+		_rival.simulated_input_dir = Vector2(-0.8, sin(_time * 1.7) * 0.45)
+		if holder == game.active_player:
+			_rival.simulated_input_dir = Vector2.ZERO
+			result(true, "BALL GEWONNEN!")
+		elif out or _rival.global_position.x < -14.0 or _time > 12.0:
+			_rival.simulated_input_dir = Vector2.ZERO
+			result(false, "Er ist vorbei")
 		return
 	if holder != null and holder.team_side == "Away":
 		result(false, "GEHALTEN!" if holder.role == "GK" else "Abgewehrt")

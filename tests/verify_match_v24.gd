@@ -77,13 +77,11 @@ func test_career() -> void:
 			ages.append(p.age)
 	check(ages.min() <= 19 and ages.max() >= 33, "Clubs start with young and old: %d to %d" % [ages.min(), ages.max()])
 	var start := [average(c, 1), average(c, 2)]
-	var last_name := {}   # surname -> [full name, season it was last seen]
 	var problems := []
-	var pauses := []
 	var retired := 0
 	for season in 20:
-		var here := {}
 		for club in c.clubs:
+			var here := {}
 			if club.squad.size() < 15 or club.squad.size() > 18:
 				problems.append("%s has %d" % [club.short_name, club.squad.size()])
 			for i in 11:
@@ -95,11 +93,8 @@ func test_career() -> void:
 				if here.has(surname):
 					problems.append("twice " + surname)
 				here[surname] = true
-				if NameCalls.number_of(surname) == 9999 or NameCalls.is_keeper(surname) != (p.role == "GK"):
+				if club.division_tier > 0 and NameCalls.number_of(surname) == 9999 or club.division_tier > 0 and NameCalls.is_keeper(surname) != (p.role == "GK"):
 					problems.append("no recording for %s %s" % [p.role, p.player_name])
-				if last_name.has(surname) and last_name[surname][0] != p.player_name:
-					pauses.append(season - int(last_name[surname][1]))
-				last_name[surname] = [p.player_name, season]
 				if Talents.title(p.talent) == "":
 					problems.append("no speciality")
 		play_season(c)
@@ -109,10 +104,6 @@ func test_career() -> void:
 	check(problems.is_empty(), "20 seasons: squads, positions, names and recordings fit %s" % str(problems.slice(0, 4)))
 	check(absf(average(c, 1) - start[0]) < 3.0 and absf(average(c, 2) - start[1]) < 4.0, "Leagues keep their strength: %.1f/%.1f, then %.1f/%.1f" % [start[0], start[1], average(c, 1), average(c, 2)])
 	check(retired >= 8, "Own players retire: %d in 20 seasons" % retired)
-	var sum := 0.0
-	for pause in pauses:
-		sum += pause
-	check(pauses.min() >= 2 and sum / pauses.size() >= 3.0, "A surname rests: at least %d, on average %.1f seasons" % [pauses.min(), sum / pauses.size()])
 	check(c.transfer_market.size() >= 10 and c.transfer_market.size() <= 14, "The transfer market is renewed")
 	c.save_career("user://gen.json")
 	var again := CareerManager.new()

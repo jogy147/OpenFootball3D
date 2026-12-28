@@ -38,9 +38,9 @@ func apply(p_kind: int, ball: Ball, sky: Environment, sun: DirectionalLight3D, l
 		grey = grey.darkened(0.75)
 	if kind != Kind.SUN:
 		sky.background_color = look.sky.lerp(grey, 0.75)
-		sky.ambient_light_energy = look.ambient + 0.12
+		sky.ambient_light_energy = look.ambient + 0.08
 		if sun != null:
-			sun.light_energy = look.sun_energy * (0.72 if kind == Kind.RAIN else 0.85)
+			sun.light_energy *= 0.66 if kind == Kind.RAIN else 0.80
 			sun.light_color = look.sun.lerp(Color(0.85, 0.90, 1.0), 0.6)
 	sky.fog_light_color = sky.background_color
 	sky.fog_depth_begin = [420.0, 150.0, 130.0][kind]

@@ -1,0 +1,25 @@
+Texturen und Himmel von Poly Haven, Lizenz CC0
+
+beton: https://polyhaven.com/a/concrete_wall_006
+beton_boden: https://polyhaven.com/a/concrete_floor_02
+ziegel: https://polyhaven.com/a/red_brick
+ziegel_dunkel: https://polyhaven.com/a/dark_brick_wall
+sandstein: https://polyhaven.com/a/large_sandstone_blocks_01
+burgmauer: https://polyhaven.com/a/medieval_blocks_03
+holz: https://polyhaven.com/a/brown_planks_03
+putz: https://polyhaven.com/a/worn_plaster_wall
+blech: https://polyhaven.com/a/corrugated_iron
+dachziegel: https://polyhaven.com/a/clay_roof_tiles
+schiefer: https://polyhaven.com/a/grey_roof_tiles
+asphalt: https://polyhaven.com/a/asphalt_02
+pflaster: https://polyhaven.com/a/concrete_pavement
+wiese: https://polyhaven.com/a/aerial_grass_rock
+sand: https://polyhaven.com/a/aerial_beach_01
+tag_1: https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+tag_2: https://polyhaven.com/a/kloppenheim_05_puresky
+abend_1: https://polyhaven.com/a/qwantani_sunset_puresky
+abend_2: https://polyhaven.com/a/industrial_sunset_puresky
+grau_1: https://polyhaven.com/a/kloofendal_overcast_puresky
+grau_2: https://polyhaven.com/a/overcast_soil_puresky
+nacht_1: https://polyhaven.com/a/qwantani_night_puresky
+nacht_2: https://polyhaven.com/a/kloppenheim_02_puresky

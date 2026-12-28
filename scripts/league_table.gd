@@ -3,7 +3,7 @@ class_name LeagueTable
 ## League table as a real grid; the full version also lists results, fixtures and the cup.
 
 var compact := false
-var view := 0          # 0 the user's league, 1 or 2 a league, 3 the cup, 4 the scorers, 5 what the summer changed
+var view := 0          # 0 the user's league, 1 or 2 a league, 3 the cup, 4 the scorers, 5 what the summer changed, 6 and 7 the third and fourth league, 8 the Königsklasse
 var _grid: GridContainer
 var _heading: Label
 var _fixtures: RichTextLabel
@@ -27,10 +27,14 @@ func show_career(career: CareerManager) -> void:
 		_fixtures.bbcode_enabled = true
 		_fixtures.focus_mode = Control.FOCUS_NONE
 		add_child(_fixtures)
-	_grid.visible = view != 3 and view != 5
+	_grid.visible = not view in [3, 5, 8]
 	if view == 3:
 		_heading.text = "POKAL  –  Saison %d/%02d" % [career.season_year, (career.season_year + 1) % 100]
 		_fixtures.text = _cup(career)
+		return
+	if view == 8:
+		_heading.text = "%s  –  Saison %d/%02d" % [CareerManager.EURO.to_upper(), career.season_year, (career.season_year + 1) % 100]
+		_fixtures.text = _euro(career)
 		return
 	if view == 5:
 		_heading.text = "DEIN KADER  –  Sommer %d" % int(career.season_news.get("year", career.season_year))
@@ -39,8 +43,8 @@ func show_career(career: CareerManager) -> void:
 	if view == 4:
 		_scorers(career)
 		return
-	var tier := view if view > 0 else career.get_user_club().division_tier
-	_heading.text = "%d. LIGA  –  %d/%02d, Spieltag %d von %d" % [tier, career.season_year, (career.season_year + 1) % 100, mini(career.current_matchday, career.total_matchdays), career.total_matchdays]
+	var tier: int = {1: 1, 2: 2, 6: 3, 7: 4}.get(view, career.get_user_club().division_tier)
+	_heading.text = "%s  –  %d/%02d, Spieltag %d von %d" % [CareerManager.LEAGUES[tier].to_upper(), career.season_year, (career.season_year + 1) % 100, mini(career.current_matchday, career.total_matchdays), career.total_matchdays]
 	var head := ["", "Verein", "Sp", "Diff", "Pkt"] if compact else ["", "Verein", "Sp", "S", "U", "N", "Tore", "Diff", "Pkt"]
 	_grid.columns = head.size()
 	_grid.add_theme_constant_override("h_separation", 10 if compact else 22)
@@ -59,9 +63,9 @@ func show_career(career: CareerManager) -> void:
 		values.append_array(["%+d" % club.get_goal_difference() if club.get_goal_difference() != 0 else "0", str(club.points)])
 		# Going up, going down
 		var zone := color
-		if tier == 2 and place <= CareerManager.PLACES or tier == 1 and place == 1:
+		if place <= CareerManager.PLACES:
 			zone = Color(0.40, 0.92, 0.50)
-		elif tier == 1 and place > standings.size() - CareerManager.PLACES:
+		elif tier < CareerManager.LEAGUES.size() - 1 and place > standings.size() - CareerManager.PLACES:
 			zone = Color(1.0, 0.45, 0.40)
 		for i in range(values.size()):
 			_cell(values[i], i, zone if i == 0 else color)
@@ -71,7 +75,7 @@ func show_career(career: CareerManager) -> void:
 	if career.is_season_over():
 		text += "\n[color=#ffdb4d]SAISON BEENDET[/color]   " + "   ·   ".join(career.season_report) + "\n"
 	else:
-		text += "[color=#66eb80]%s[/color]   [color=#ff7366]%s[/color]\n" % ["Meister" if tier == 1 else "Aufstieg", "Abstieg" if tier == 1 else ""]
+		text += "[color=#66eb80]%s[/color]   [color=#ff7366]%s[/color]\n" % ["Königsklasse" if tier == 1 else "Aufstieg", "Abstieg" if tier < CareerManager.LEAGUES.size() - 1 else ""]
 	_fixtures.text = text + _matchday(career, career.current_matchday - 1, "Letzter Spieltag", tier) + _matchday(career, career.current_matchday, "Nächster Spieltag", tier)
 
 
@@ -103,9 +107,11 @@ func _scorers(career: CareerManager) -> void:
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 5)
 	var grey := Color(0.65, 0.75, 0.88)
-	var lists := [career.top_scorers(1), career.top_scorers(2)]
+	# Your league and the one above it
+	var upper := maxi(1, career.get_user_club().division_tier - 1)
+	var lists := [career.top_scorers(upper), career.top_scorers(upper + 1)]
 	for i in range(9):
-		_entry(["", "1. LIGA", "Verein", "Tore", "", "", "2. LIGA", "Verein", "Tore"][i], i, grey)
+		_entry(["", CareerManager.LEAGUES[upper].to_upper(), "Verein", "Tore", "", "", CareerManager.LEAGUES[upper + 1].to_upper(), "Verein", "Tore"][i], i, grey)
 	for row in range(maxi(lists[0].size(), lists[1].size())):
 		for half in 2:
 			if half == 1:
@@ -155,10 +161,38 @@ func _cup(career: CareerManager) -> String:
 	if int(career.cup.winner) >= 0:
 		result += "[color=#ffdb4d]Pokalsieger: %s[/color]\n" % career.clubs[int(career.cup.winner)].team_name
 	else:
-		result += "[color=#a6bfe0]%s[/color]   (nach dem %d. Spieltag)\n" % [career.cup_round_name(), CareerManager.CUP_AFTER[clampi(int(career.cup.round), 0, 3)]]
+		result += "[color=#a6bfe0]%s[/color]   (nach dem %d. Spieltag)\n" % [career.cup_round_name(), CareerManager.CUP_AFTER[clampi(int(career.cup.round), 0, 4)]]
 		for fixture in career.cup.fixtures:
 			result += _line(career, fixture)
 	var rounds: Array = career.cup.results.duplicate()
+	rounds.reverse()
+	for entry in rounds:
+		result += "\n[color=#a6bfe0]%s[/color]\n" % entry.name
+		for fixture in entry.fixtures:
+			result += _line(career, fixture)
+	return result
+
+
+func _euro(career: CareerManager) -> String:
+	if career.euro.is_empty():
+		return "\nDie Königsklasse beginnt mit der nächsten Saison. Dabei sind die zwei Besten der 1. Liga."
+	var result := ""
+	if int(career.euro.winner) >= 0:
+		result += "[color=#ffdb4d]Sieger: %s[/color]\n" % career.clubs[int(career.euro.winner)].team_name
+	else:
+		result += "[color=#a6bfe0]%s[/color]   (nach dem %d. Spieltag)\n" % [career.euro_round_name(), CareerManager.EURO_AFTER[int(career.euro.round)]]
+		for fixture in career.euro.fixtures:
+			result += _line(career, fixture)
+	result += "\n[table=2]"
+	for g in 4:
+		result += "[cell][color=#a6bfe0]GRUPPE %s[/color]\n" % "ABCD"[g]
+		for row: Array in career.euro_table(g):
+			var name := career.clubs[row[0]].team_name
+			var text := "%s   %d Sp.   %d:%d   [b]%d[/b]" % [name, row[1], row[3], row[4], row[2]]
+			result += ("[color=#ffdb4d]%s[/color]\n" if row[0] == career.user_club_index else ("[color=#66eb80]%s[/color]\n" if row[0] in career.euro_seeds else "%s\n")) % text
+		result += "          [/cell]"
+	result += "[/table]\n"
+	var rounds: Array = career.euro.results.duplicate()
 	rounds.reverse()
 	for entry in rounds:
 		result += "\n[color=#a6bfe0]%s[/color]\n" % entry.name

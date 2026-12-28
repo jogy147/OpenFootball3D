@@ -42,6 +42,7 @@ func apply_art(lod: String, stadium_size: String) -> bool:
 			if node != null: node.free()
 		return false
 	root.add_child(field)
+	_natural_green(field)
 	left.position.x = -pitch_length/2.0
 	root.add_child(left)
 	right.position.x = pitch_length/2.0
@@ -90,6 +91,18 @@ func _ready() -> void:
 	_build_goal(pitch_length * 0.5, 1.0, "GoalRight")
 	_build_stadium_tribunes()
 	apply_art(art_lod, art_size)
+
+
+# The grass was painted for a flat light; out of doors it is less glaring.
+func _natural_green(field: Node3D) -> void:
+	for node: MeshInstance3D in field.find_children("*", "MeshInstance3D", true, false):
+		for s in range(node.mesh.get_surface_count()):
+			var original := node.mesh.surface_get_material(s) as BaseMaterial3D
+			if original != null and "rass" in original.resource_name + node.name:
+				var paint := original.duplicate() as BaseMaterial3D
+				paint.albedo_color = Color(1.02, 0.80, 0.66) * original.albedo_color
+				paint.metallic_specular = 0.2
+				node.set_surface_override_material(s, paint)
 
 
 func set_look(look: Dictionary, host: Color, guest: Color) -> void:
@@ -363,6 +376,14 @@ func _build_goal(x_line: float, dir_sign: float, node_name: String) -> void:
 	back_col.shape = back_shape
 	back_col.position = Vector3(x_line + dir_sign * goal_depth, goal_height * 0.5, 0.0)
 	add_child(back_col)
+
+	# The roof holds the ball too: a shot over the bar must not fall into the goal.
+	var top_col := CollisionShape3D.new()
+	var top_shape := BoxShape3D.new()
+	top_shape.size = Vector3(goal_depth, 0.12, goal_width)
+	top_col.shape = top_shape
+	top_col.position = Vector3(x_line + dir_sign * goal_depth * 0.5, goal_height + 0.06, 0.0)
+	add_child(top_col)
 
 	# Side nets & collisions
 	for side_z_sign: float in [-1.0, 1.0]:

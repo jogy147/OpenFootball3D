@@ -4,19 +4,19 @@ class_name Bindings
 
 const ACTIONS := [["up", "Nach oben"], ["down", "Nach unten"], ["left", "Nach links"], ["right", "Nach rechts"], ["sprint", "Sprint"],
 	["pass", "Pass"], ["shoot", "Schuss"], ["curl", "Angeschnitten"], ["chip", "Lupfer"], ["tackle", "Zweikampf"], ["jump", "Kopfball"],
-	["switch", "Spieler wechseln"], ["next", "Nächster Spieler"], ["coach", "Trainer"]]
+	["switch", "Spieler wechseln"], ["next", "Nächster Spieler"], ["coach", "Trainer"], ["style", "Spielweise"]]
 const KEYS := [{
 	"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "sprint": [KEY_SHIFT],
 	"pass": [KEY_E, KEY_J, KEY_SPACE], "shoot": [KEY_R, KEY_K, KEY_ENTER, KEY_KP_ENTER], "curl": [KEY_X], "chip": [KEY_V],
-	"tackle": [KEY_F, KEY_L], "jump": [KEY_C], "switch": [KEY_TAB], "next": [KEY_Q], "coach": [KEY_T]
+	"tackle": [KEY_F, KEY_L], "jump": [KEY_C], "switch": [KEY_TAB], "next": [KEY_Q], "coach": [KEY_T], "style": [KEY_G]
 }, {
 	"up": [KEY_UP], "down": [KEY_DOWN], "left": [KEY_LEFT], "right": [KEY_RIGHT], "sprint": [KEY_ENTER, KEY_KP_ENTER],
 	"pass": [KEY_COMMA, KEY_KP_1], "shoot": [KEY_PERIOD, KEY_KP_2], "curl": [KEY_M, KEY_KP_3], "chip": [KEY_N, KEY_KP_4],
-	"tackle": [KEY_MINUS, KEY_KP_0], "jump": [KEY_H, KEY_KP_6], "switch": [KEY_B, KEY_KP_5], "next": [], "coach": []
+	"tackle": [KEY_MINUS, KEY_KP_0], "jump": [KEY_H, KEY_KP_6], "switch": [KEY_B, KEY_KP_5], "next": [], "coach": [], "style": []
 }]
 # LT together with pass or shoot gives chip and curl; stick and D-pad always steer.
 const PAD := {"sprint": JOY_BUTTON_RIGHT_SHOULDER, "pass": JOY_BUTTON_A, "shoot": JOY_BUTTON_B, "tackle": JOY_BUTTON_X, "jump": JOY_BUTTON_Y,
-	"switch": JOY_BUTTON_LEFT_SHOULDER, "next": JOY_BUTTON_BACK, "coach": JOY_BUTTON_RIGHT_STICK}
+	"switch": JOY_BUTTON_LEFT_SHOULDER, "next": JOY_BUTTON_BACK, "coach": JOY_BUTTON_RIGHT_STICK, "style": JOY_BUTTON_LEFT_STICK}
 const PAD_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
 	JOY_BUTTON_BACK: "Back", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3", JOY_BUTTON_GUIDE: "Xbox", JOY_BUTTON_MISC1: "Share",
 	JOY_BUTTON_PADDLE1: "P1", JOY_BUTTON_PADDLE2: "P2", JOY_BUTTON_PADDLE3: "P3", JOY_BUTTON_PADDLE4: "P4"}
