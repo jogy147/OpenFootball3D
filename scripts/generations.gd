@@ -214,6 +214,15 @@ func _talent(role: String, level: float, number: int) -> PlayerData:
 	return create(role, randi_range(17, 19), level - randf_range(4.0, 10.0), potential, number)
 
 
+# During the season: somebody from the youth team fills a gap.
+func call_up(club: TeamData, index: int, role: String) -> PlayerData:
+	_club = club
+	var talent := _talent(role, _level(club, index), _free_number(club))
+	_club = null
+	Talents.hand_out([talent] as Array[PlayerData])
+	return talent
+
+
 # A starter has stopped: the best substitute of his position takes over, the newcomer learns on the bench.
 static func _bench_the_new(club: TeamData, newcomers: Array[PlayerData]) -> void:
 	for i in range(mini(11, club.squad.size())):

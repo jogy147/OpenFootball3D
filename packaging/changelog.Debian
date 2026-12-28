@@ -1,3 +1,10 @@
+openfootball3d (2.5.3-1) unstable; urgency=medium
+
+  * Far fewer injuries, never more than two in a team at a time
+  * Youth players fill the bench when the squad gets thin, also in a running career
+
+ -- OpenFootball3D Project <noreply@github.com>  Mon, 28 Dec 2026 22:40:00 +0100
+
 openfootball3d (2.5.2-1) unstable; urgency=medium
 
   * Laws of the game: no second touch after a restart, no goals straight from a throw-in

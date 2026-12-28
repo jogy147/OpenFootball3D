@@ -585,6 +585,7 @@ func record_user_match_and_simulate_rest(user_goals: int, other_goals: int, user
 	_run_due_cup_rounds(results_summary)
 	if is_season_over() and season_report.is_empty():
 		_close_season()
+	results_summary.append_array(fill_bench())
 	training_sessions_left = 2
 	save_career(DEFAULT_SAVE_PATH)
 	career_updated.emit()
@@ -660,6 +661,35 @@ func _close_season() -> void:
 
 func is_champion() -> bool:
 	return is_season_over() and get_sorted_standings()[0] == get_user_club() and get_user_club().division_tier == 1
+
+
+const FIT_WANTED := 16                  # Five on the bench; fewer, and the youth team helps out
+
+
+# Nobody has to play without a bench: at most two injured at a time, and youth players come up when the squad gets thin.
+func fill_bench() -> Array[String]:
+	var club := get_user_club()
+	var news: Array[String] = []
+	var hurt := club.squad.filter(func(p: PlayerData) -> bool: return p.matches_out > 0 and p.out_reason == "Verletzt")
+	hurt.sort_custom(func(a: PlayerData, b: PlayerData) -> bool: return a.matches_out > b.matches_out)
+	for p: PlayerData in hurt.slice(MatchEvents.MOST_INJURED):
+		p.matches_out = 0
+		p.out_reason = ""
+		news.append("%s ist wieder fit" % p.player_name)
+	var fit := func(role: String) -> int: return club.squad.filter(func(p: PlayerData) -> bool: return p.matches_out <= 0 and (role == "" or p.role == role)).size()
+	var generations := Generations.new(self)
+	while club.squad.size() < Generations.SQUAD_LIMIT and (int(fit.call("")) < FIT_WANTED or int(fit.call("GK")) < 2):
+		var role := "GK"
+		if int(fit.call("GK")) >= 2:
+			# Where the fewest are left, measured by what a line-up needs
+			role = "DEF"
+			for other: String in ["MID", "ST"]:
+				if float(fit.call(other)) / {"MID": 3.0, "ST": 3.0}[other] < float(fit.call(role)) / {"DEF": 4.0, "MID": 3.0, "ST": 3.0}[role]:
+					role = other
+		var talent := generations.call_up(club, user_club_index, role)
+		club.squad.append(talent)
+		news.append("Aus der Jugend: %s (%s, %d)" % [talent.player_name, talent.role, talent.age])
+	return news
 
 
 # Injured and suspended starters make room for the best available substitute.
@@ -934,6 +964,7 @@ func load_career(path: String = DEFAULT_SAVE_PATH) -> bool:
 			_add_lower_leagues()
 	else:
 		_move_to_new_league()
+	fill_bench()
 	career_updated.emit()
 	return true
 

@@ -107,6 +107,17 @@ func check_foul(offender: Player, victim: Player, weight: float = 1.0) -> bool:
 	return true
 
 
+# About one injury in ten matches, and never a whole hospital in one team
+const HURT := 0.02
+const HURT_FROM_BEHIND := 0.04
+const MOST_INJURED := 2
+
+
+func _may_be_hurt(victim: Player) -> bool:
+	var squad := game.team_of(victim.team_side).squad
+	return squad.filter(func(d: PlayerData) -> bool: return d in injured or (d.matches_out > 0 and d.out_reason == "Verletzt")).size() < MOST_INJURED
+
+
 func commit_foul(offender: Player, victim: Player, from_behind: bool, card: String = "?") -> void:
 	if card == "?":
 		var roll := randf()
@@ -119,7 +130,7 @@ func commit_foul(offender: Player, victim: Player, from_behind: bool, card: Stri
 	var spot := victim.global_position
 	_foul = {"offender": offender, "victim": victim, "penalty": penalty, "team": victim.team_side,
 		"spot": Vector3(clampf(spot.x, -28.5, 28.5), 0.25, clampf(spot.z, -19.0, 19.0)),
-		"hurt": randf() < (0.16 if from_behind else 0.08), "send_off": false}
+		"hurt": _may_be_hurt(victim) and randf() < (HURT_FROM_BEHIND if from_behind else HURT), "send_off": false}
 	foul_count[offender.team_side] += 1
 	game.lose_time((0.6 if card != "" else 0.15) + (0.6 if penalty else 0.0) + (1.0 if _foul.hurt else 0.0))
 	var line := "Foul von %s" % _name(offender)
@@ -1092,5 +1103,5 @@ func apply_career_consequences() -> void:
 			data.matches_out = 1
 			data.out_reason = "5. Gelbe"
 	for data in injured:
-		data.matches_out = randi_range(1, 3)
+		data.matches_out = 1 if randf() < 0.65 else (2 if randf() < 0.75 else 3)
 		data.out_reason = "Verletzt"
